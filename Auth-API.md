@@ -91,3 +91,9 @@
 ---
 
 ### 📤 Response (204 No Content)
+
+---
+
+# 📚 참고 문서
+- [공통 예외 응답 형식](API-Overview)
+- [에러 코드 전체 보기](Error-Code)
