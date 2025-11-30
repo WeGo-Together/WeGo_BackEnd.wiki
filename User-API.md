@@ -93,8 +93,7 @@
 
 ---
 
-### 📤 Response (204)
-No Content
+### 📤 Response (204 No Content)
 
 ---
 ## 3. 사용자 프로필 이미지 변경
@@ -123,8 +122,7 @@ Storage Service : S3 사용 확정
 
 ---
 
-### 📤 Response (204)
-No Content
+### 📤 Response (204 No Content)
 
 ---
 
@@ -145,9 +143,7 @@ No Content
 
 ---
 
-### 📤 Response (204)
-No Content
-
+### 📤 Response (204 No Content)
 
 # 📚 참고 문서
 - [공통 예외 응답 형식](API-Overview)
