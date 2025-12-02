@@ -202,15 +202,15 @@ Content-Type: multipart/form-data
 {
   "success": true,
   "data": {
-    "id": 201,
+    "id": 6,
     "title": "강남에서 하는 자바 스터디",
     "location": "서울 강남구",
     "locationDetail": "강남역 2번 출구 근처 카페",
     "startTime": "2025-12-10T19:00:00",
     "endTime": "2025-12-10T21:00:00",
     "images": [
-      "https://cdn.example.com/groups/201/main.jpg",
-      "https://cdn.example.com/groups/201/sub_1.jpg"
+      "https://bucket-codeit-igo.s3.ap-northeast-2.amazonaws.com/groups/6/20251202142906_0_48da8d14-3bab-46c1-bee1-8431617f6238.jpg",
+      "https://bucket-codeit-igo.s3.ap-northeast-2.amazonaws.com/groups/6/20251202142906_1_723e97f3-4fc3-4b27-9eea-cb9f2baa9e39.jpg"
     ],
     "tags": [
       "자바",
@@ -222,11 +222,11 @@ Content-Type: multipart/form-data
     "maxParticipants": 10,
     "createdBy": {
       "userId": 1,
-      "nickName": "코딩하는두더지",
-      "profileImage": "https://cdn.example.com/profiles/1/profile.png"
+      "nickName": "test",
+      "profileImage": null
     },
-    "createdAt": "2025-11-20T15:30:00",
-    "updatedAt": "2025-11-20T15:30:00",
+    "createdAt": "2025-12-02T14:29:06.3271965",
+    "updatedAt": "2025-12-02T14:29:06.3271965",
     "joinedCount": 1
   }
 }
