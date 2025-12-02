@@ -26,7 +26,7 @@ keyword에 포함하는 태그(tag), 제목(title), 장소(location)와 일치�
 GET https://{baseUrl}/api/v1/groups?keyword=스터디&cursor=123&size=20
 
 
-📤 Response (200 OK)
+### 📤 Response (200 OK)
 
 ```java
 {
