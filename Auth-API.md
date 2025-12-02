@@ -14,7 +14,8 @@
 {
   "email": "test@example.com",
   "password": "P@ssw0rd!",
-  "nickName": "Beemo"
+  "nickName": "Beemo",
+  "phoneNumber": "010-1234-5678"
 }
 ````
 
@@ -26,7 +27,8 @@
 {
   "id": 1,
   "email": "test@example.com",
-  "name": "Beemo",
+  "nickName": "Beemo",
+  "phoneNumber": "010-1234-5678",
   "createdAt": "2025-01-30T12:00:00"
 }
 ```
