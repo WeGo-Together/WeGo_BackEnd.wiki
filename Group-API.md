@@ -10,7 +10,7 @@ keyword에 포함하는 태그(tag), 제목(title), 장소(location)와 일치�
 
 ### **📥 Request**
 
-### **Query Parameters**
+**Query Parameters**
 
 - keyword (optional, String)
   - 검색 키워드
@@ -21,7 +21,7 @@ keyword에 포함하는 태그(tag), 제목(title), 장소(location)와 일치�
 - size (required, Number)
   - 한 번에 조회할 최대 개수 (예: 20)
 
-### Example Endpoint
+**Example Endpoint**
 
 GET https://{baseUrl}/api/v1/groups?keyword=스터디&cursor=123&size=20
 
@@ -114,20 +114,37 @@ GET https://{baseUrl}/api/v1/groups?keyword=스터디&cursor=123&size=20
   - joinedCount : 실제 참여 완료 인원 수
   - data.nextCursor : 다음 페이지 커서 값 (더 이상 데이터가 없으면 null)
 
-## 2. 모임 생성
+## **2. 모임 생성**
 
- ### POST /api/v1/groups
+ ### **POST /api/v1/groups**
 
- 새로운 모임을 생성합니다. 로그인한 유저가 모임 생성자가 됩니다.
+새로운 모임을 생성합니다.
+ 로그인한 유저가 모임 생성자가 되며, 모임 정보와 함께 최대 3장의 이미지를 업로드할 수 있습니다
 
-### 📥 Request
+이 API는 **`multipart/form-data`** 형식으로 요청합니다.
+ JSON만 보내는 방식이 아니라, **JSON + 파일을 하나의 요청으로 전송**합니다.
+
+### **📥 Request**
 
 **Headers**
 
 - `Authorization: Bearer {accessToken}`
 - `Content-Type: application/json`
 
-**Body**
+**Body (multipart/form-data)**
+
+요청은 `multipart/form-data` 형식이며, **두 종류의 파트**로 구성됩니다.
+
+1. `request` (JSON, required)
+   - 모임의 기본 정보(JSON 문자열)를 담는 파트
+2. `images` (File[], optional)
+   - 업로드할 이미지 파일들 (0개 ~ 최대 3개까지)
+   - 같은 키 이름을 여러 번 사용하여 배열처럼 전송
+
+### **Part 1: `request` (JSON)**
+
+**Part name**: `request`
+ **Content-Type**: `application/json`
 
 ```java
 {
@@ -142,11 +159,7 @@ GET https://{baseUrl}/api/v1/groups?keyword=스터디&cursor=123&size=20
     "스터디"
   ],
   "description": "자바 백엔드 신입 준비하는 분들을 위한 스터디입니다.",
-  "maxParticipants": 10,
-  "images": [
-    "https://cdn.example.com/groups/201/main.jpg",
-    "https://cdn.example.com/groups/201/sub_1.jpg"
-  ]
+  "maxParticipants": 10
 }
 ```
 
@@ -158,14 +171,29 @@ GET https://{baseUrl}/api/v1/groups?keyword=스터디&cursor=123&size=20
 - `tags` (String[], required) : 모임 태그 목록
 - `description` (String, required) : 모임 상세 설명
 - `maxParticipants` (Number, required) : 최대 참여 인원 (예: 10)
-- `images` (String[], optional) : 모임 이미지 URL 목록 (최대 3장, 첫 번째 이미지는 대표 이미지로 사용)
+
+`request` JSON 안에는 더 이상 `images` 필드가 없습니다. 실제 이미지 파일은 **별도의 `images` 파트**로 전송합니다.
+
+### **Part 2: `images` (File[])**
+
+**Part name**: `images`
+ **Type**: File (여러 개 가능, 최대 3장)
+
+- `images`는 선택값입니다.
+- 같은 이름(`images`)으로 여러 파일을 보내면 배열처럼 처리합니다.
+- 허용 포맷 예: `image/jpeg`, `image/png`
+- 서버는
+  - 업로드된 파일을 저장소(S3 등)에 저장하고
+  - 그 경로로부터 이미지 URL을 생성한 뒤
+  - 응답의 `data.images` 필드에 URL 목록으로 내려줍니다.
+- 첫 번째 이미지는 대표 이미지로 사용합니다.
 
 **Example Endpoint**
 
 ```http
 POST https://{baseUrl}/api/v1/groups
 Authorization: Bearer {accessToken}
-Content-Type: application/json
+Content-Type: multipart/form-data
 ```
 
 ### 📤 Response (201 Created)
@@ -225,7 +253,11 @@ Content-Type: application/json
 
  ### PATCH /api/v1/groups/{groupId}
 
- 기존 모임 정보를 수정합니다. 로그인한 유저가 해당 모임의 생성자일 때만 수정할 수 있습니다.
+기존 모임 정보를 수정합니다.
+ 로그인한 유저가 해당 모임의 생성자일 때만 수정할 수 있습니다.
+
+모임 생성과 동일하게,
+ **모임 기본 정보(JSON) + 이미지 파일들을 함께 수정할 수 있도록 `multipart/form-data` 형식**을 사용합니다.
 
 ### 📥 Request
 
@@ -238,11 +270,27 @@ Content-Type: application/json
 - `Authorization: Bearer {accessToken}`
 - `Content-Type: application/json`
 
-**Body** (모든 필드는 선택 입력, 보낸 값만 수정됩니다)
+### Body (multipart/form-data)
+
+모든 필드는 **선택(optional)**이며, **보낸 값만 수정**됩니다.
+
+요청은 다음과 같은 **두 종류 파트**로 구성됩니다.
+
+1. `request` (JSON, optional)
+2. `images` (File[], optional)
+
+둘 중 하나만 보내도 되고, 둘 다 보낼 수도 있습니다.
+
+### **Part 1: `request` (JSON, optional)**
+
+- **Part name**: `request`
+-  **Content-Type**: `application/json`
 
 ```json
 {
   "title": "강남에서 하는 자바 스터디 (리팩토링 버전)",
+  "location": "서울 강남구",
+  "locationDetail": "강남역 2번 출구 근처 카페",
   "startTime": "2025-12-10T19:30:00",
   "endTime": "2025-12-10T21:30:00",
   "tags": [
@@ -250,6 +298,7 @@ Content-Type: application/json
     "백엔드",
     "리팩토링"
   ],
+  "description": "자바 백엔드 신입 준비하는 분들을 위한 스터디입니다. 리팩토링 세션이 추가되었습니다.",
   "maxParticipants": 12
 }
 ```
@@ -257,22 +306,32 @@ Content-Type: application/json
 - `title` (String, optional) : 수정할 모임 제목
 - `location` (String, optional) : 수정할 모임 기본 위치 정보
 - `locationDetail` (String, optional) : 수정할 모임 상세 위치 정보
-- `startTime` (String, optional) : 수정할 모임 시작 일시, ISO 8601 형식 문자열
-- `endTime` (String, optional) : 수정할 모임 종료 일시, ISO 8601 형식 문자열
-- `images` (String[], optional) : 수정할 모임 이미지 URL 목록 (전체 교체, 최대 3장, 첫 번째 이미지는 대표 이미지)
-- `tags` (String[], optional) : 새 태그 목록 (전체 대체)
+- `startTime` (String, optional) : 수정할 모임 시작 일시 (ISO 8601)
+- `endTime` (String, optional) : 수정할 모임 종료 일시 (ISO 8601)
+- `tags` (String[], optional) : 새 태그 목록 (**전체 교체**)
 - `description` (String, optional) : 수정할 상세 설명
 - `maxParticipants` (Number, optional) : 수정할 최대 참여 인원
+
+`request` 안에 `images` 필드는 없습니다. 이미지는 항상 `images` 파일 파트로만 관리합니다.
+
+### **Part 2: `images` (File[], optional)**
+
+**Part name**: `images`
+**Type**: File (0개~최대 3개)
+
+- `images` 파트를 **보내지 않으면 → 기존 이미지 그대로 유지**
+- `images` 파트를 **1개 이상 보내면 → 기존 이미지 전체 삭제 후, 새로 업로드한 이미지 목록으로 교체**
+- 첫 번째 이미지는 대표 이미지로 사용
+- 허용 포맷 예: `image/jpeg`, `image/png`
 
 **Example Endpoint**
 
 ```http
 PATCH https://{baseUrl}/api/v1/groups/201
 Authorization: Bearer {accessToken}
-Content-Type: application/json
+Content-Type: multipart/form-data
 ```
 
-------
 
 ### 📤 Response (200 OK)
 
@@ -487,7 +546,7 @@ Authorization: Bearer {accessToken}
 
 ### 📥 Request
 
-**Query Parameters**
+**Query Parameterss**
 
 - `type` (String, required) : 조회할 모임 타입
   - `current` : 현재 참여 중인 모임
@@ -569,4 +628,3 @@ Authorization: Bearer {accessToken}
   - `createdAt` / `updatedAt` : 모임 생성/수정 일시 (ISO8601 형식 문자열)
   - `joinedCount` : 모임 참여 완료 인원 수
 - `data.nextCursor` : 다음 페이지 커서 값 (더 이상 데이터가 없으면 `null`)
-
