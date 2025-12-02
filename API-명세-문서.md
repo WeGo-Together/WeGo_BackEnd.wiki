@@ -5,7 +5,7 @@
 ## 📌 도메인별 API
 - [Auth API](Auth-API)
 - [User API](User-API)
-- [Metting API](Post-API)
+- [Group API](Group-API)
 
 ## ✔ 관련 이슈 : #3
 > [이슈 보기](https://github.com/WeGo-Together/WeGo_BackEnd/issues/3)
