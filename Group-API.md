@@ -129,7 +129,7 @@ GET https://{baseUrl}/api/v1/groups?keyword=스터디&cursor=123&size=20
 **Headers**
 
 - `Authorization: Bearer {accessToken}`
-- `Content-Type: application/json`
+- `Content-Type: multipart/form-data`
 
 **Body (multipart/form-data)**
 
@@ -268,7 +268,7 @@ Content-Type: multipart/form-data
 **Headers**
 
 - `Authorization: Bearer {accessToken}`
-- `Content-Type: application/json`
+- `Content-Type: multipart/form-data`
 
 ### Body (multipart/form-data)
 
