@@ -103,7 +103,7 @@ Storage Service : S3 사용 확정
 ---
 ## 4. 사용자 팔로우
 
-### **POST /api/v1/follows**
+### **POST /api/v1/follows/{followId}**
 사용자 팔로우를 등록합니다.
 
 ---
@@ -112,13 +112,6 @@ Storage Service : S3 사용 확정
 
 #### **Headers**
 - `Authorization` : Bearer Token
-
-#### Body
-```json
-{
-  "followeeId": "2"
-}
-```
 
 ---
 
