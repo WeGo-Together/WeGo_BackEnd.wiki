@@ -88,8 +88,8 @@
 
 ### 📥 Request
 
-#### **Headers**
-- `Authorization: Bearer {accessToken}`
+#### **Cookie**
+- `refreshToken`
 
 ---
 
