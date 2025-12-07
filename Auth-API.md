@@ -63,15 +63,16 @@
 ```json
 {
   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
   "tokenType": "Bearer",
   "expiresIn": 3600, //1시간
   "user": {...}
 }
 ```
 
+**Set-Cookie: refreshToken={value}; Max-Age=604800; Expires=Sun, 14 Dec YYYY HH:MM:SS GMT; Path=/; Secure; HttpOnly; SameSite=Strict**
+* `refreshToken`의 경우 HttpOnly Cookie로 변경되었습니다.
+
 * `accessToken` : 이후 요청 시 `Authorization: Bearer {accessToken}` 헤더에 넣어 사용
-* `refreshToken` : access token 재발급용(별도 재발급 API에서 사용)
 * `tokenType` : 보통 `"Bearer"` 고정
 * `expiresIn` : access token 만료 시간(초 단위, 변경 가능)
 * `user` : 로그인한 사용자 기본 정보
@@ -95,7 +96,32 @@
 ### 📤 Response (204 No Content)
 
 ---
+## 4. 액세스 토큰 재발급
 
+### **POST /api/v1/auth/refresh**
+리프레시 토큰 인증을 통해 엑세스 토큰 재발급합니다.
+
+---
+
+### 📥 Request
+
+#### **Cookie**
+- `refreshToken`
+
+---
+
+### 📤 Response (200 OK)
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiJ9....",
+  "tokenType": "Bearer",
+  "expiresIn": 3600,
+  "expiresAt": "2025-12-07T20:55:10.113808"
+}
+```
+
+---
 # 📚 참고 문서
 - [공통 예외 응답 형식](API-Overview)
 - [에러 코드 전체 보기](Error-Code)
