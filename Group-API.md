@@ -224,10 +224,15 @@ Content-Type: multipart/form-data
     "createdAt": "2025-12-02T14:29:06",
     "updatedAt": "2025-12-02T14:29:06",
     "images": [
-      {
-        "sortOrder": 1,
-        "imageUrl440x240": "https://cdn.example.com/groups/6/20251202142906_0_main_440x240.jpg",
-        "imageUrl100x100": "https://cdn.example.com/groups/6/20251202142906_0_main_100x100.jpg"
+    {
+      "sortOrder": 0,
+      "imageUrl440x240": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251212140620_0_ef327e02-a1a8-4f97-870c-05daba07f107_440x240.webp",
+      "imageUrl100x100": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251212140620_0_ef327e02-a1a8-4f97-870c-05daba07f107_100x100.webp"
+    },
+    {
+      "sortOrder": 1,
+      "imageUrl440x240": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251212140620_1_274b5f88-73ad-4cce-b907-f8c179476d05_440x240.webp",
+      "imageUrl100x100": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251212140620_1_274b5f88-73ad-4cce-b907-f8c179476d05_100x100.webp"
       }
     ]
   }
