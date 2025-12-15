@@ -348,6 +348,26 @@ es.onerror = (error) => {
 
 ## 9. 테스트 체크리스트
 
+### TEST ENDPOINT : `GET /api/v1/notifications/test`
+### TEST Response
+```JSON
+{
+  "id": 2, //로그인 유저 id
+  "receiverId": 2, //로그인 유저 id
+  "actorId": 2, //로그인 유저 id
+  "actorNickname": "미니", //로그인 유저 닉네임
+  "actorProfileImage": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251215083204_24ff6cae-f4a2-4e68-8f7a-fa4a087488b3_440x240.webp", //로그인 유저 프로필 이미지
+  "type": "TEST",
+  "message": "테스트 알림 응답",
+  "isRead": false,
+  "relatedId": null,
+  "relatedType": "TEST",
+  "redirectUrl": "https://api.wego.monster/swagger-ui/index.html", //테스트 URL (운영 Swagger)
+  "createdAt": "2025-12-15T23:28:52.9684693"
+}
+```
+
+
 - [ ] 로그인 후 `accessToken` 확보
 - [ ] SSE subscribe 성공 (`connect` 이벤트 수신)
 - [ ] 팔로우 발생 시 `FOLLOW` 타입 알림 수신 및 UI 업데이트
