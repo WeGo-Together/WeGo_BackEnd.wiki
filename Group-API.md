@@ -1543,7 +1543,7 @@ Authorization: Bearer {accessToken}
 
 ```json
  DELETE https://{baseUrl}/api/v1/groups/1/images/one
-        ?url=20251216003552_0_581c7311-d59a-420b-8280-87106ad019bd_440x240.webp
+        ?url=https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251216003552_0_581c7311-d59a-420b-8280-87106ad019bd_440x240.webp
 Authorization: Bearer {accessToken}
 ```
 
@@ -1551,7 +1551,7 @@ Authorization: Bearer {accessToken}
 
 ```json
  DELETE https://{baseUrl}/api/v1/groups/1/images/one
-        ?url=20251216003552_0_581c7311-d59a-420b-8280-87106ad019bd_100x100.webp
+        ?url=https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251216003552_0_581c7311-d59a-420b-8280-87106ad019bd_100x100.webp
 Authorization: Bearer {accessToken}
 ```
 
