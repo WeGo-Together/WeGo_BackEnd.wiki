@@ -78,8 +78,8 @@ GET https://{baseUrl}/api/v2/groups?keyword=스터디&size=20
           "nickName": "CursorMember5",
           "profileImage": null
         },
-        "createdAt": "2025-12-11T10:32:31.246254",
-        "updatedAt": "2025-12-11T10:32:31.246254"
+        "createdAt": "2026-12-11T10:32:31.246254",
+        "updatedAt": "2026-12-11T10:32:31.246254"
       }
       // ...
     ],
