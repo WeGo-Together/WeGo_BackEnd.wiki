@@ -1,4 +1,4 @@
-# 📘 Group API (Minimal Spec - v1)
+# 📘 Group API (Minimal Spec - v2)
 
 ## 1. 모임 목록 조회 (노출 모임 목록)
 
