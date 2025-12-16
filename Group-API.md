@@ -1542,13 +1542,17 @@ Authorization: Bearer {accessToken}
 **1) 메인 이미지(440x240) 단 건 삭제**
 
 ```json
-DELETE https://{baseUrl}/api/v1/groups/1/images/one?url=https://..._440x240.webp
+ DELETE https://{baseUrl}/api/v1/groups/1/images/one
+        ?url=20251216003552_0_581c7311-d59a-420b-8280-87106ad019bd_440x240.webp
+Authorization: Bearer {accessToken}
 ```
 
 **2) 썸네일(100x100) 단 건 삭제**
 
 ```json
-DELETE https://{baseUrl}/api/v1/groups/1/images/one?url=https://..._100x100.webp
+ DELETE https://{baseUrl}/api/v1/groups/1/images/one
+        ?url=20251216003552_0_581c7311-d59a-420b-8280-87106ad019bd_100x100.webp
+Authorization: Bearer {accessToken}
 ```
 
 ------
