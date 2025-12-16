@@ -219,7 +219,8 @@ Content-Type: multipart/form-data
     "createdBy": {
       "userId": 1,
       "nickName": "코딩하는두더지",
-      "profileImage": "https://cdn.example.com/profiles/1/profile.png"
+      "profileImage": "https://cdn.example.com/profiles/1/profile.png",
+      "profileMessage": "추가한내용"
     },
     "createdAt": "2025-12-02T14:29:06",
     "updatedAt": "2025-12-02T14:29:06",
@@ -270,6 +271,7 @@ Content-Type: multipart/form-data
   - `userId` : 생성자 ID
   - `nickName` : 생성자 닉네임
   - `profileImage` : 생성자 프로필 이미지 URL (`null`이면 기본 이미지 또는 없음)
+  - `profileMessage` : 생성자 프로필 메시지
 - `data.createdAt` / `data.updatedAt` (String, ISO 8601)
   - 모임 생성/수정 시각
   - 예: `"2025-12-02T14:29:06"`
@@ -375,7 +377,8 @@ Content-Type: application/json
     "createdBy": {
       "userId": 1,
       "nickName": "HostUser",
-      "profileImage": null
+      "profileImage": null,
+      "profileMessage": "추가한내용"
     },
     "createdAt": "2025-12-11T10:14:59.324442",
     "updatedAt": "2025-12-11T10:14:59.324442",
@@ -435,6 +438,7 @@ Content-Type: application/json
   - `userId` (Number): 생성자 유저 ID
   - `nickName` (String): 생성자 닉네임
   - `profileImage` (String or null): 생성자 프로필 이미지 URL
+  - `profileMessage` : 생성자 프로필 메시지
 - `createdAt`(String, ISO 8601)
   - 모임 생성 일시
   - 예: `"2025-12-11T10:14:59.324442"`
@@ -607,7 +611,8 @@ GET https://{baseUrl}/api/v1/groups/1
     "createdBy": {
       "userId": 1,
       "nickName": "HostTwo",
-      "profileImage": null
+      "profileImage": null,
+      "profileMessage": "추가한내용"
     },
     "createdAt": "2025-12-11T10:24:48.20504",
     "updatedAt": "2025-12-11T10:24:48.20504",
@@ -674,6 +679,7 @@ GET https://{baseUrl}/api/v1/groups/1
   - `userId` (Number): 생성자 유저 ID
   - `nickName` (String): 생성자 닉네임
   - `profileImage` (String or null): 생성자 프로필 이미지 URL
+  - `profileMessage` : 생성자 프로필 메시지
 - `createdAt` (String, ISO 8601): 모임 생성 일시
   - 예: `"2025-12-11T10:24:48.20504"`
 - `updatedAt` (String, ISO 8601): 모임 수정 일시
@@ -835,6 +841,7 @@ GET https://{baseUrl}/api/v1/groups?keyword=스터디&size=20
   - `userId` (Number): 생성자 유저 ID
   - `nickName` (String): 생성자 닉네임
   - `profileImage` (String or null): 생성자 프로필 이미지 URL
+  - `profileMessage` : 생성자 프로필 메시지
 - `createdAt` (String, ISO 8601): 모임 생성 일시
   - 예: `"2025-12-11T10:32:31.246254"`
 - `updatedAt` (String, ISO 8601): 모임 수정 일시
@@ -1026,6 +1033,7 @@ Authorization: Bearer {accessToken}
   - `userId` (Number): 생성자 유저 ID
   - `nickName` (String): 생성자 닉네임
   - `profileImage` (String or null): 생성자 프로필 이미지 URL
+  - `profileMessage` : 생성자 프로필 메시지
 - `createdAt` (String, ISO 8601): 모임 생성 일시
   - 예: `"2025-12-11T10:37:44.609491"`
 - `updatedAt` (String, ISO 8601): 모임 수정 일시
@@ -1474,6 +1482,7 @@ Authorization: Bearer {accessToken}
   - `userId` (Number): 생성자 유저 ID
   - `nickName` (String): 생성자 닉네임
   - `profileImage` (String or null): 생성자 프로필 이미지 URL
+  - `profileMessage` : 생성자 프로필 메시지
 - `createdAt` (String, ISO 8601): 모임이 생성된 시각
   - 예: `"2025-12-11T10:50:07.222316"`
 - `updatedAt` (String, ISO 8601): 모임 정보가 마지막으로 수정된 시각
