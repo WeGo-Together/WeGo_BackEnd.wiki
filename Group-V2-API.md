@@ -152,3 +152,8 @@ GET https://{baseUrl}/api/v2/groups?keyword=스터디&size=20
   - 상세 정보(`userStatus`, `joinedMembers` 등)는 포함하지 않고,
      카드 리스트에 필요한 핵심 정보만 포함하는 구조라
      목록 조회 시에 상대적으로 가볍게 사용할 수 있음.
+- **GET /api/v1/groups 차이점**
+  - V1: 목록 조회는 1쿼리처럼 보이지만, 
+        DTO 조립 중 LAZY 연관(images/tags/users) 접근으로 N+1이 발생할 수 있음.
+  - V2: 목록은 **Projection(그룹 1개=1행)**으로 먼저 고정 조회하고, 
+        images/tags는 IN 쿼리 + Map 조립으로 붙여 쿼리 수가 예측 가능(보통 3~4쿼리)
