@@ -1508,3 +1508,70 @@ Authorization: Bearer {accessToken}
     3. 다음 요청: `/me?type=current&size=5&cursor=6`
   - 더 이상 데이터가 없으면 `nextCursor`가 `null`이 되므로
      스크롤 이벤트를 막거나 “마지막 페이지입니다” 안내를 할 수 있습니다.
+
+## 12. 모임 이미지 단 건 삭제
+
+**DELETE /api/v1/groups/{groupId}/images/one**
+
+특정 모임에 연결된 이미지(URL) **1건을 삭제**합니다. 삭제는 **호스트(생성자)**만 수행할 수 있으며, 요청한 `url`이 해당 모임의 이미지로 등록되어 있어야 합니다.
+
+이 API는 “단 건 삭제”만 담당합니다. 440x240 / 100x100처럼 **한 장의 원본에서 파생된 2개 이미지(메인/썸네일)를 모두 삭제하려면**, 모임 서비스(또는 프론트)가 **URL을 각각 2번 호출**하여 삭제해야 합니다.
+
+------
+
+### 📥 Request
+
+**Path Parameter**
+
+- `groupId` (Number, required): 삭제 대상 모임 ID
+
+**Query Parameter**
+
+- `url` (String, required): 삭제할 이미지 URL
+  예: `https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/..._440x240.webp`
+  해당 API는 URL 기반으로 삭제합니다. DB에 저장된 이미지 식별 기준이 URL이기 때문입니다.
+
+**Headers**
+
+- `Authorization: Bearer {accessToken}` (required)
+
+------
+
+**Example Endpoint**
+
+**1) 메인 이미지(440x240) 단 건 삭제**
+
+```json
+DELETE https://{baseUrl}/api/v1/groups/1/images/one?url=https://..._440x240.webp
+```
+
+**2) 썸네일(100x100) 단 건 삭제**
+
+```json
+DELETE https://{baseUrl}/api/v1/groups/1/images/one?url=https://..._100x100.webp
+```
+
+------
+
+### 📤 Response
+
+**204 No Content**
+
+삭제 성공 시 **응답 본문 없이** `204`만 반환합니다.
+
+```json
+HTTP/1.1 204 No Content
+```
+
+------
+
+## 📝 API의 특징 및 특이사항
+
+- **호스트 전용 API**
+  해당 모임의 생성자(HOST)만 이미지 삭제가 가능합니다
+- **URL 기반 단건 삭제**
+  이미지 리소스는 모임 DB에 URL로 연결되어 있어, 삭제도 URL을 기준으로 수행합니다
+- **파생 이미지(440/100) 삭제는 2번 호출**
+  모임 대표 이미지 1장의 파생 리소스(예: 440x240, 100x100)를 모두 지우려면 각 URL을 대상으로 **2번 요청**해야 합니다
+- **No Content 패턴(204)**
+  성공 시 응답 바디가 없으므로 프론트는 상태 코드만 확인하면 됩니다.
