@@ -1485,7 +1485,7 @@ PATCH는 “부분 수정”을 **의미적으로 표현하는 HTTP 메서드**�
 - 다음 페이지: `id < cursor`
 - `nextCursor`가 null이면 마지막 페이지
 
-### **Example Requests**
+**Example Requests(참고자료)**
 
 ```json
 ### 1. 내 모임 조회 - current (기본값)
