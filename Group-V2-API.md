@@ -1356,8 +1356,299 @@ PATCH는 “부분 수정”을 **의미적으로 표현하는 HTTP 메서드**�
  **부분 수정 지원, 데이터 무결성 확보, 사용자 경험 개선, 운영 안정성 강화**를 위한 구조적인 개선입니다.
 
 이 방식은 실제 서비스 운영 환경에서 발생할 수 있는 실패·동시성·보안 이슈를 사전에 차단하며,
- 모임 이미지 수정 기능을 장기적으로 안정적으로 확장할 수 있는 기반을 제공합니다.
+ 모임 이미지 수정 기능을 장기적으로 안정적으로 확장할 수 있는 기반을 제공합니다. 
 
-## 7. 🚧(예정) 내 모임 목록 조회
+## 7. 내 모임 목록 조회
+
+### **GET /api/v2/groups/me**
+
+로그인한 사용자가 **내가 참여한 모임** 또는 **내가 만든 모임**을 조회합니다.
+ 프론트의 “탭(current / myPost / past)” 의미를 보장하기 위해, `type`에 따라 `filter` 기본값이 자동 적용됩니다.
+ 목록 조회는 **커서 기반 무한 스크롤** 방식이며, `nextCursor`를 다음 요청의 `cursor`로 전달합니다.
+
+**Authorization**
+
+- `Authorization: Bearer {accessToken}` (로그인 필수)
+
+## 📥 Request
+
+**Query Parameters**
+
+| 이름            | 타입                    | 필수 | 기본값           | 설명                                    |
+| --------------- | ----------------------- | ---- | ---------------- | --------------------------------------- |
+| type            | String                  | X    | `current`        | current / past / myPost                 |
+| cursor          | Long                    | X    | null             | 커서(이전 응답 nextCursor)              |
+| size            | int                     | X    | 20               | 1~50 (50 초과 시 50으로 제한)           |
+| filter          | GroupListFilter         | X    | type별 자동      | ACTIVE / ARCHIVED / ALL                 |
+| includeStatuses | List<GroupV2Status>     | X    | filter 기본 포함 | 포함할 모임 상태                        |
+| excludeStatuses | List<GroupV2Status>     | X    | filter 기본 제외 | 제외할 모임 상태                        |
+| myStatuses      | List<GroupUserV2Status> | X    | `[ATTEND]`       | 내 참여 상태 필터 (myPost에서는 미사용) |
+
+**type 값**
+
+| type    | 의미         | 조회 기준                        |
+| ------- | ------------ | -------------------------------- |
+| current | 현재 탭      | 내 참가 기록 기반(내 membership) |
+| past    | 과거 탭      | 내 참가 기록 기반(내 membership) |
+| myPost  | 내가 만든 탭 | 내가 HOST인 모임(생성자)         |
+
+- `type`이 없으면 `current`
+- 허용되지 않은 type이면 `INVALID_MY_GROUP_TYPE`
+
+------
+
+**type -> filter 기본값 자동 적용**
+
+- `type = current` 또는 `myPost` → `filter = ACTIVE`
+- `type = past` → `filter = ARCHIVED`
+
+------
+
+**filter 기본 상태 테이블**
+
+내 모임 조회에서도 `filter`는 아래 정책을 그대로 따르며, `includeStatuses / excludeStatuses`로 덮어쓸 수 있습니다.
+
+| filter   | 기본 포함 상태(include)  | 기본 제외 상태(exclude) |
+| -------- | ------------------------ | ----------------------- |
+| ACTIVE   | RECRUITING, FULL, CLOSED | (없음)                  |
+| ARCHIVED | CANCELLED, FINISHED      | (없음)                  |
+| ALL      | 전체(조건 미적용)        | (없음)                  |
+
+------
+
+**includeStatuses / excludeStatuses 우선순위**
+
+- `includeStatuses`가 오면 → filter 기본 include 무시, **include=요청값 고정**, **exclude는 초기화(빈 리스트)**
+- `excludeStatuses`가 오면 → 해당 상태 제외
+- include/exclude 충돌 시 → **exclude 우선** (include에서 exclude를 제거하여 충돌 해소)
+
+------
+
+**myStatuses 기본값 정책**
+
+- `type != myPost`인 경우:`myStatuses`가 없으면 기본 `[ATTEND]`만 조회합니다.
+- `type = myPost`인 경우: `myStatuses`는 사용되지 않습니다.
+
+------
+
+## 📤 Response (200 OK)
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "id": 1,
+        "title": "내 모임(current) 테스트용 - ACTIVE",
+        "status": "RECRUITING",
+        "location": "서울 서초구",
+        "locationDetail": "교대역 1번 출구 근처 카페",
+        "startTime": "2026-12-20T19:00:00",
+        "endTime": "2026-12-20T21:00:00",
+        "images": [
+          "https://..._440x240.webp"
+        ],
+        "tags": ["ME_HTTP", "ACTIVE"],
+        "description": "me.http current/active 테스트용 모임입니다.",
+        "participantCount": 2,
+        "maxParticipants": 5,
+        "remainingSeats": 3,
+        "joinable": true,
+        "createdBy": {
+          "userId": 102,
+          "nickName": "HostTwo",
+          "profileImage": null,
+          "profileMessage": null
+        },
+        "createdAt": "2025-12-19T19:33:25.842489",
+        "updatedAt": "2025-12-19T19:33:25.842489",
+        "myMembership": {
+          "isJoined": true,
+          "groupUserId": 2,
+          "role": "MEMBER",
+          "status": "ATTEND",
+          "joinedAt": "2025-12-19T19:33:35.912451",
+          "leftAt": null
+        }
+      }
+    ],
+    "nextCursor": null
+  }
+}
+```
+
+ **페이징 정책 (Cursor)**
+
+- 정렬: `id DESC`
+- 다음 페이지: `id < cursor`
+- `nextCursor`가 null이면 마지막 페이지
+
+### **Example Requests**
+
+```json
+### 1. 내 모임 조회 - current (기본값)
+GET /api/v2/groups/me?size=5
+Authorization: Bearer {JWT}
+```
+
+- `type`을 생략하면 서버가 자동으로 `type=current`로 처리합니다.
+- `type=current`이므로 `filter=ACTIVE`가 자동 적용됩니다.
+- `myStatuses`를 전달하지 않으면 기본값 `[ATTEND]`가 적용됩니다.
+- 즉, **현재 참여 중인 모임(RECRUITING/FULL/CLOSED)** 만 조회됩니다.
+
+------
+
+```json
+### 2. 내 모임 조회 - current (명시)
+GET /api/v2/groups/me?type=current&size=5
+Authorization: Bearer {JWT}
+```
+
+- UI에서 “현재 모임” 탭 클릭 시 사용하는 기본 요청 형태입니다.
+- 동작은 type 생략 시와 동일하지만, 의미를 명확히 표현합니다.
+
+------
+
+```json
+### 3. 내 모임 조회 - current 다음 페이지
+GET /api/v2/groups/me?type=current&size=5&cursor={nextCursor}
+Authorization: Bearer {JWT}
+```
+
+- 이전 응답의 `nextCursor`를 `cursor`로 전달하여 다음 페이지를 조회합니다.
+- 페이징 기준은 `id DESC` + `id < cursor` 입니다.
+- `nextCursor`가 null이면 마지막 페이지입니다.
+
+------
+
+```json
+### 4. 내 모임 조회 - past 탭
+GET /api/v2/groups/me?type=past&size=5
+Authorization: Bearer {JWT}
+```
+
+- `type=past`이므로 `filter=ARCHIVED`가 자동 적용됩니다.
+- 기본적으로 `CANCELLED / FINISHED` 상태의 모임이 조회됩니다.
+- “과거에 참여했던 모임” 탭에 대응됩니다.
+
+------
+
+```json
+### 5. 내 모임 조회 - myPost (내가 만든 모임)
+GET /api/v2/groups/me?type=myPost&size=10
+Authorization: Bearer {JWT}
+```
+
+- 내가 HOST(생성자)인 모임만 조회합니다.
+- `myStatuses`는 사용되지 않습니다.
+- 참여 상태가 아니라 “내가 만든 모임인지”가 기준입니다.
+- 이 경우 `myMembership`은 null일 수도 있습니다.
+
+------
+
+```json
+### 6. 내 모임 조회 - size 최대치 초과 요청
+GET /api/v2/groups/me?type=current&size=200
+Authorization: Bearer {JWT}
+```
+
+- size는 최대 50까지 허용됩니다.
+- 50을 초과해도 서버에서 자동으로 50으로 제한합니다.
+
+------
+
+```json
+### 7. 내 모임 조회 - filter=ALL
+GET /api/v2/groups/me?type=current&filter=ALL&size=10
+Authorization: Bearer {JWT}
+```
+
+- `filter=ALL`은 상태 조건을 적용하지 않습니다.
+- 단, 여전히 “내 참가 기록 기반”이라는 성격은 유지됩니다.
+- 상태에 관계없이 내가 속했던 모든 모임을 보고 싶을 때 사용합니다.
+
+------
+
+```json
+### 8. 내 모임 조회 - includeStatuses 지정
+GET /api/v2/groups/me?type=current&includeStatuses=CLOSED&size=10
+Authorization: Bearer {JWT}
+```
+
+- `includeStatuses`가 오면 filter의 기본 include는 무시됩니다.
+- CLOSED 상태의 모임만 조회됩니다.
+- exclude는 내부적으로 초기화됩니다.
+
+------
+
+```json
+### 9. 내 모임 조회 - includeStatuses 여러 개
+GET /api/v2/groups/me?type=current&includeStatuses=RECRUITING&includeStatuses=FULL&size=10
+Authorization: Bearer {JWT}
+```
+
+- 여러 상태를 동시에 포함할 수 있습니다.
+- RECRUITING + FULL 상태의 모임만 조회됩니다.
+
+------
+
+```json
+### 10. 내 모임 조회 - excludeStatuses 사용
+GET /api/v2/groups/me?type=current&filter=ACTIVE&excludeStatuses=CLOSED&size=10
+Authorization: Bearer {JWT}
+```
+
+- ACTIVE 기본 상태(RECRUITING/FULL/CLOSED) 중
+- CLOSED 상태만 제외하고 조회합니다.
+
+------
+
+```json
+### 11. 내 모임 조회 - include / exclude 충돌 예시
+GET /api/v2/groups/me?type=current&includeStatuses=RECRUITING&includeStatuses=FULL&excludeStatuses=RECRUITING&size=10
+Authorization: Bearer {JWT}
+```
+
+- include와 exclude가 충돌하면 **exclude가 우선**됩니다.
+- RECRUITING은 최종 결과에서 제거됩니다.
+- 결과적으로 FULL 상태만 조회됩니다.
+
+------
+
+```json
+### 12. 내 모임 조회 - myStatuses로 참여 상태 필터링
+GET /api/v2/groups/me?type=current&myStatuses=LEFT&size=10
+Authorization: Bearer {JWT}
+```
+
+- 내가 `LEFT` 상태인 모임만 조회합니다.
+- 기본값 `[ATTEND]` 대신 요청값이 사용됩니다.
+- 탈퇴한 모임 목록을 보고 싶을 때 사용합니다.
+
+------
+
+```json
+### 13. 내 모임 조회 - myStatuses 여러 개
+GET /api/v2/groups/me?type=current&myStatuses=LEFT&myStatuses=KICKED&size=10
+Authorization: Bearer {JWT}
+```
+
+- LEFT 또는 KICKED 상태의 모임을 한 번에 조회합니다.
+- “과거에 참여했지만 현재는 속하지 않은 모임” 목록에 활용할 수 있습니다.
+
+------
+
+```json
+### 14. 내 모임 조회 - 잘못된 type (실패 예시)
+GET /api/v2/groups/me?type=currrent&size=5
+Authorization: Bearer {JWT}
+```
+
+- `type`은 `current / past / myPost`만 허용됩니다.
+- 그 외 값이면 `INVALID_MY_GROUP_TYPE` 오류가 발생합니다.
+
+## 
 
 ## 8. 🚧(예정) 모임 삭제
