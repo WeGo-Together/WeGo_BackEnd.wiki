@@ -934,7 +934,7 @@ images: [file1, file2]
 }
 ```
 
-#### 📝 정책
+### 📝 정책
 
 - HOST는 참가/탈퇴 불가
 - FULL → RECRUITING 자동 전환 지원
