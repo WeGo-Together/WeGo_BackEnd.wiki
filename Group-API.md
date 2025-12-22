@@ -1,4 +1,4 @@
-## 1️⃣ Group APIs
+## 1️⃣ Group APIs 명세서
 - [V1: Group API](V1-Group-API)
 - [V2: Group API](V2-Group-API)
 
