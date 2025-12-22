@@ -416,3 +416,124 @@ LEFT, KICKED, BANNED 상태는 참가자 수에 포함되지 않습니다.
 
 </details>
 
+## 4. 🔍 모임 목록 조회 정책 (검색 · 필터 · 커서 페이징)
+**핵심 내용 정리**
+- 모임 목록 조회는 커서 기반 페이징 방식입니다.
+- 기본 필터는 ACTIVE이며, 상태 기준으로 노출 범위가 결정됩니다.
+- 키워드 검색은 제목·위치·설명을 대상으로 합니다.
+- 목록에서는 대표 이미지 최대 3장과 태그만 요약 노출합니다.
+- 참가 가능 여부(joinable)와 남은 자리(remainingSeats)는 서버에서 계산합니다.
+
+<details> <summary><h4>1. 모임 목록 조회 기본 개요</h4></summary>
+
+모임 목록 조회 API는 다음 목적을 가집니다.
+- 전체 모임 목록 조회
+- 키워드 기반 검색
+- 상태 기반 필터링
+- 무한 스크롤을 위한 커서 기반 페이징 지원
+
+기본적으로 삭제된 모임은 목록에 노출되지 않습니다.
+
+</details>
+<details> <summary><h4>2. 페이징 방식: 커서(cursor) 기반</h4></summary>
+
+모임 목록 조회는 페이지 번호 방식이 아닌 커서 기반 페이징을 사용합니다.
+- cursor는 마지막으로 조회한 모임의 groupId 입니다.
+- 최신 모임이 먼저 노출되며, groupId 내림차순 기준입니다.
+- 다음 페이지가 있는 경우에만 nextCursor가 내려옵니다.
+
+**📌 동작 방식**
+1. 첫 요청: cursor 없이 요청
+2. 서버는 size + 1 만큼 조회
+3. size 초과 여부로 다음 페이지 존재 여부 판단
+4. 다음 페이지가 있으면 마지막 요소의 groupId를 nextCursor로 반환
+
+</details>
+<details> <summary><h4>3. 페이지 크기(size) 정책</h4></summary>
+
+- 기본 size 값은 20입니다.
+- 최소 size는 1, 최대 size는 50입니다.
+size가 범위를 벗어나면 서버에서 자동 보정됩니다.
+
+</details>
+<details> <summary><h4>4. 기본 필터(GroupListFilter) 정책</h4></summary>
+
+모임 목록 조회에는 filter 파라미터가 존재합니다.
+
+| 필터     | 설명                                                         |
+| -------- | ------------------------------------------------------------ |
+| ACTIVE   | 현재 사용자에게 노출되는 모임<br/>포함 상태: `RECRUITING`, `FULL`, `CLOSED` |
+| ARCHIVED | 종료된 모임 목록<br/>포함 상태: `CANCELLED`, `FINISHED`      |
+| ALL      | 상태 제한 없이 전체 모임 조회                                |
+
+filter가 명시되지 않으면 기본값은 ACTIVE입니다.
+
+</details>
+<details> <summary><h4>5. includeStatuses / excludeStatuses 정책</h4></summary>
+
+목록 조회 시 상태 필터를 직접 지정할 수 있습니다.
+
+- includeStatuses가 있으면 filter의 기본 include 규칙을 무시하고 includeStatuses만 사용합니다.
+- excludeStatuses가 있으면 해당 상태는 조회 결과에서 제외됩니다.
+
+**📌 충돌 처리 규칙**
+- include와 exclude에 동일한 상태가 있을 경우 exclude가 우선되며, 해당 상태는 제외됩니다.
+
+**📌 주의**
+- filter=ALL 인 경우에는 기본 상태 강제가 적용되지 않습니다.('기본 노출 규칙'을 무시하고 전체를 다 보여줘요.)
+
+</details>
+<details> <summary><h4>6. 키워드 검색(keyword) 정책</h4></summary>
+
+키워드 검색은 선택 조건입니다.
+
+**검색 대상 필드**
+- 모임 제목(title)
+- 모임 위치(location)
+- 모임 상세 위치(locationDetail)
+- 모임 설명(description)
+
+**검색 방식**
+- 대소문자 구분 없음
+- 부분 일치 검색
+
+키워드가 공백이거나 비어 있으면 검색 조건은 적용되지 않습니다.
+
+</details>
+<details> <summary><h4>7. 목록 노출 이미지 정책</h4></summary>
+
+모임 목록에서는 이미지 전체 정보를 내려주지 않습니다.
+- 대표 이미지 기준으로 최대 3장까지만 노출됩니다.
+- 이미지 규격은 CARD_440_240 만 사용됩니다.
+- 이미지가 없는 경우 빈 배열이 내려옵니다.
+
+이미지의 정렬 순서는 모임 이미지의 sortOrder 기준입니다.
+
+</details>
+<details> <summary><h4>8. 목록 노출 태그 정책</h4></summary>
+
+- 모임에 연결된 태그 이름만 문자열 배열로 노출됩니다.
+- 태그 개수 제한은 없습니다.
+- 태그 자체의 상세 정보(ID 등)는 노출하지 않습니다.
+
+</details>
+<details> <summary><h4>9. 참가자 수 및 남은 자리 계산 정책</h4></summary>
+
+목록에서 사용되는 값들은 서버에서 계산됩니다.
+
+- participantCount: ATTEND 상태 참가자 수
+- remainingSeats: maxParticipants - participantCount (0 미만이면 0)
+- joinable
+  - 아래 조건을 만족하면 true
+     - 모임 상태가 RECRUITING
+     - remainingSeats > 0
+
+프론트에서는 별도의 계산을 하지 않아도 됩니다.
+
+</details>
+<details> <summary><h4>10. 삭제된 모임 노출 정책</h4></summary>
+
+softDelete 또는 hardDelete된 모임은 목록에 노출되지 않습니다. <br/>
+deletedAt이 존재하는 모임은 항상 조회 대상에서 제외됩니다.
+
+</details>
