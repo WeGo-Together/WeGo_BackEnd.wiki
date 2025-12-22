@@ -1,12 +1,12 @@
-# 1️⃣ Group APIs
+## 1️⃣ Group APIs
 - [V1: Group API](V1-Group-API)
 - [V2: Group API](V2-Group-API)
 
-# 2️⃣ V2 모임 서비스 킥오프 
+## 2️⃣ V2 모임 서비스 킥오프 
 
 
-# 3️⃣ V2 모임 서비스 요구사항 확인
-## 1. 이미지 정책(사전 업로드 방식)
+## 3️⃣ V2 모임 서비스 요구사항 확인
+### 1. 이미지 정책(사전 업로드 방식)
 <details>
 <summary><h4>1. 모임 이미지는 “선 업로드 → 키(imageKey)로 등록” 방식입니다.</h4></summary>
 
