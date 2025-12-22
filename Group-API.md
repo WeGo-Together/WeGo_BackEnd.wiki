@@ -537,3 +537,148 @@ softDelete 또는 hardDelete된 모임은 목록에 노출되지 않습니다. <
 deletedAt이 존재하는 모임은 항상 조회 대상에서 제외됩니다.
 
 </details>
+
+## 5. 📄 모임 수정 정책 상세 (부분 수정 · 불변 조건 · 이미지/태그 연계)
+**핵심 내용 정리**
+- 모임 수정은 HOST만 가능합니다.
+- 수정 요청은 “부분 수정”이지만, 각 필드는 최종 상태 기준으로 반영됩니다.
+- CANCELLED·FINISHED 상태의 모임은 수정할 수 없습니다.
+- 태그·이미지는 null과 []의 의미가 명확히 다릅니다.
+- 이미지 수정은 최종 imageKeys 리스트 기준으로 동작합니다.
+
+<details> <summary><h4>1. 모임 수정 기본 조건</h4></summary>
+
+모임 수정은 다음 조건을 만족해야 가능합니다.
+- 로그인한 사용자만 수정 요청 가능합니다.
+- 요청 사용자는 반드시 해당 모임의 HOST여야 합니다.
+- 모임이 삭제되지 않은 상태여야 합니다.
+- 모임 상태가 CANCELLED 또는 FINISHED가 아니어야 합니다.
+
+위 조건 중 하나라도 만족하지 않으면 수정 요청은 실패합니다.
+
+</details>
+<details> <summary><h4>2. 모임 수정은 “부분 수정” 방식입니다.</h4></summary>
+
+모임 수정 요청은 모든 필드를 한 번에 보내지 않아도 됩니다.
+
+- 요청에 포함된 필드만 수정됩니다.
+- 요청에 포함되지 않은 필드는 기존 값이 유지됩니다.
+
+📌 단, 각 필드는 최종 상태로 반영되며, 서버가 유효성 검사를 수행합니다.
+
+</details>
+<details> <summary><h4>3. 수정 불가 조건 (공통 가드)</h4></summary>
+
+아래 조건에 해당하면 모임 수정은 불가능합니다.
+
+- 모임이 이미 삭제된 경우
+- 모임 상태가 CANCELLED
+- 모임 상태가 FINISHED
+
+이 경우 모든 수정 요청은 오류 처리됩니다.
+
+</details>
+<details> <summary><h4>4. 제목(title) 수정 정책</h4></summary>
+
+- 요청에 title이 포함된 경우에만 수정됩니다.
+- 공백만 있는 값은 허용되지 않습니다.
+- 최대 길이는 50자입니다.
+- 앞뒤 공백은 제거(trim) 후 저장됩니다.
+
+</details>
+<details> <summary><h4>5. 설명(description) 수정 정책</h4></summary>
+
+요청에 description이 포함된 경우에만 수정됩니다.
+- 공백만 있는 값은 허용되지 않습니다.
+- 최대 길이는 300자입니다.
+- 앞뒤 공백은 제거(trim) 후 저장됩니다.
+
+</details>
+<details> <summary><h4>6. 위치(location / locationDetail) 수정 정책</h4></summary>
+
+위치 정보는 부분 수정이 가능합니다.
+- location 또는 locationDetail 중 하나라도 요청에 포함되면
+- 서버는 최종 주소 객체를 새로 구성합니다.
+
+**📌 동작 방식**
+- location이 없고 locationDetail만 요청된 경우: 기존 location 유지 + locationDetail 변경
+- location만 요청된 경우: location 변경 + 기존 locationDetail 유지
+
+location은 반드시 값이 있어야 하며, 공백은 허용되지 않습니다.
+
+</details>
+<details> <summary><h4>7. 시간(startTime / endTime) 수정 정책</h4></summary>
+
+시간 정보는 단일 수정 또는 동시 수정이 가능합니다.
+- startTime만 수정 가능
+- endTime만 수정 가능
+- startTime + endTime 동시 수정 가능
+
+**📌 공통 검증 규칙**
+- startTime은 null이 될 수 없습니다.
+- endTime이 존재하는 경우 반드시 startTime < endTime 조건을 만족해야 합니다.
+
+조건을 만족하지 않으면 수정 요청은 실패합니다.
+
+</details>
+<details> <summary><h4>8. 최대 인원(maxParticipants) 수정 정책</h4></summary>
+
+- maxParticipants가 요청에 포함된 경우에만 수정됩니다.
+- 현재 **ATTEND 상태 참가자 수보다 작아질 수 없습니다.**
+
+**📌 예시**
+- 현재 참가자 5명
+- maxParticipants를 4로 수정 요청 → 오류
+- maxParticipants를 6 이상으로 수정 → 정상
+
+</details>
+<details> <summary><h4>9. 모임 상태(status) 수정 정책</h4></summary>
+
+status는 요청에 포함된 경우에만 변경됩니다.
+- 상태 변경은 정해진 상태 전이 규칙을 따릅니다.
+- 허용되지 않은 상태 전이는 오류 처리됩니다.
+
+(상태 전이 규칙은 「👥 모임 상태 · 참가 · 정원 · 역할 정책」을 따릅니다.)
+
+</details>
+<details> <summary><h4>10. 태그(tags) 수정 정책</h4></summary>
+
+태그 수정은 최종 상태 기준 교체 방식입니다.
+
+tags = `null`: 태그 변경 없음
+
+tags = `[]`:  모든 태그 삭제
+
+tags = `["A", "B"]`: 기존 태그 전체 제거 후 A, B로 재구성
+
+**📌 태그 검증 규칙**
+- 최대 10개까지 허용
+- 중복 태그는 허용되지 않음
+- 공백 또는 빈 문자열 태그는 무시됨
+
+</details>
+<details> <summary><h4>11. 이미지(imageKeys) 수정 정책</h4></summary>
+
+이미지 수정은 최종 상태 리스트 방식으로 처리됩니다.
+
+- imageKeys = `null`: 이미지 변경 없음
+- imageKeys = `[]`: 이미지 전체 삭제
+- imageKeys = `["k1", "k2"]`: k1, k2만 남기고 순서대로 정렬 (0번 대표)
+
+**📌 이미지 정책 요약**
+- 최대 3장까지 허용
+- 중복 imageKey 허용 안 됨
+- 신규 imageKey는 반드시 사전 업로드된 값이어야 함
+- 기존 이미지 중 리스트에 없는 것은 삭제됨
+
+(상세 규칙은 「🖼️ 이미지 정책」을 따릅니다.)
+
+</details>
+<details> <summary><h4>12. 수정 완료 후 처리</h4></summary>
+
+모임 수정이 성공하면 다음 정보가 갱신됩니다.
+- updatedAt 변경
+- 수정된 필드만 반영
+- 이미지/태그는 최종 상태 기준으로 재조회하여 응답
+
+</details>
