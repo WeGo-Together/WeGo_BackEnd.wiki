@@ -1565,7 +1565,7 @@ afterCommit에서 파일 삭제를 수행하기 때문에, 파일 삭제 단계�
 
 ## 📤 Response
 
-### ✅ Response (204 No Content)
+**✅ Response (204 No Content)**
 
 삭제가 성공하면 응답 바디 없이 `204 No Content`를 반환합니다.
 
