@@ -6,7 +6,7 @@
 
 
 ## 3️⃣ V2 모임 서비스 요구사항 확인
-### 1. 이미지 정책(사전 업로드 방식)
+### 1. 🖼️ 이미지 정책(사전 업로드 방식)
 **핵심 내용 정리**
 - 모임 이미지는 “사전 업로드 → imageKey로 등록” 방식입니다.
 - 업로드는 최대 3장, 변형은 440x240 / 100x100 WEBP 2종입니다.
@@ -137,4 +137,166 @@
 1. DB가 먼저 삭제 확정
 2. 그 다음 이미지 파일 삭제 수행
 3. 만약 파일 삭제가 실패하더라도 DB는 이미 삭제된 상태일 수 있습니다. → (추후 재시도(outbox) 확장 포인트 고려 중)
+</details>
+
+## 2. 👥 모임 상태 · 참가 · 정원 · 역할 정책
+**핵심 내용 정리**
+- 모임은 RECRUITING / FULL / CLOSED / CANCELLED / FINISHED 5가지 상태를 가집니다.
+- 참가 가능 여부는 모집중(RECRUITING) + 남은 자리 있음 조건으로 판단합니다.
+- HOST는 참가·탈퇴가 불가능하며, 수정·삭제 권한을 가집니다.
+- 참가자 수는 ATTEND 상태만 집계합니다.
+- FULL 상태는 자동 전환/복귀되며, CANCELLED·FINISHED는 최종 상태입니다.
+
+<details> 
+<summary><h4>1. 모임 상태(Group Status)의 종류와 의미</h4></summary>
+
+| 모임 상태  | 설명                                                         |
+| ---------- | ------------------------------------------------------------ |
+| RECRUITING | 모집 중 상태이며, 기본 상태입니다. 참가가 가능합니다.        |
+| FULL       | 최대 인원에 도달한 상태입니다.<br/> 참가자는 더 받을 수 없지만, 탈퇴가 발생하면 다시 RECRUITING으로 돌아갈 수 있습니다. |
+| CLOSED     | 모집이 종료된 상태입니다.<br/> 참가 및 재참가는 모두 불가능합니다 |
+| CANCELLED  | 모임이 취소된 상태입니다.<br/> 더 이상 수정·참가·재개가 불가능합니다. |
+| FINISHED   | 모임이 종료된 상태입니다.<br/> 더 이상 수정·참가가 불가능합니다. |
+
+모임 생성 직후 상태는 항상 **RECRUITING** 입니다.
+
+</details>
+<details> 
+<summary><h4>2. 모임 상태 전이(변경) 규칙</h4></summary>
+
+모임 상태는 정해진 방향으로만 변경할 수 있습니다.
+
+| 모임 상태  | 변경 가능한 상태                        |
+| ---------- | --------------------------------------- |
+| RECRUITING | FULL, CLOSED,  CANCELLED, FINISHED      |
+| FULL       | RECRUITING, CLOSED, CANCELLED, FINISHED |
+| CLOSED     | CANCELLED, FINISHED                     |
+| CANCELLED  | 모임 상태 변경 불가                     |
+| FINISHED   | 모임 상태 변경 불가                     |
+
+
+위 규칙을 벗어난 상태 변경 요청은 모두 오류 처리됩니다.
+
+</details>
+<details> 
+<summary><h4>3. 참가 가능 여부 판단 기준</h4></summary>
+
+모임에 참가 버튼이 활성화되는 조건은 다음 두 가지를 모두 만족해야 합니다.
+
+1. 모임 상태가 RECRUITING
+2. 현재 참가 인원 < 최대 인원
+
+아래 모임 상태에서는 참가가 불가능합니다.
+- FULL
+- CLOSED
+- CANCELLED
+- FINISHED
+
+반드시 “모집중 + 남은 자리 있음” 상태에서만 참가가 가능합니다.
+
+</details>
+<details> 
+<summary><h4>4. 모임 참가자 역할(Role) 정책</h4></summary>
+
+모임 참가자는 다음 역할 중 하나를 가집니다.
+
+| 모임 참가자 역할 | 설명                                                         |
+| ---------------- | ------------------------------------------------------------ |
+| HOST             | 모임 생성자<br />모임 수정 및 삭제 권한 보유<br />참가(ATTEND) 및 탈퇴(LEFT) 불가 |
+| MEMBER           | 일반 참가자                                                  |
+| MANAGER          | (현재는 확장 예정 역할)                                      |
+
+HOST는 모임 생성 시 자동으로 부여됩니다.
+
+</details>
+<details> 
+<summary><h4>5. 모임 참가자 상태(User Status)</h4></summary>
+
+모임 참가자는 아래 상태 중 하나를 가집니다.
+
+- ATTEND: 현재 참가 중
+- LEFT: 자발적 탈퇴
+- KICKED: 강제 퇴장
+- BANNED: 영구 차단
+
+참가자 수 집계에는 ATTEND 상태만 포함됩니다.
+
+</details>
+<details>
+<summary><h4>6. 모임 참가(attend) 정책</h4></summary>
+
+**📌 참가 기본 조건**
+1. 로그인 사용자만 가능
+2. HOST는 참가 불가
+3. 모임 상태는 반드시 RECRUITING이어야 합니다.
+
+**📌 기존 참가 이력에 따른 처리**
+1. ATTEND → 오류 (이미 참가 중)
+2. LEFT / KICKED → 재참가 허용
+3. BANNED → 참가 불가 (오류)
+4. 기존 이력 없음 → 신규 참가자로 생성
+
+**📌재참여하는 경우**
+- 상태는 ATTEND로 변경(joinedAt은 새로 기록됩니다.)
+
+</details>
+<details>
+<summary><h4>7. 정원(maxParticipants) 정책</h4></summary>
+
+참가 또는 재참가 처리 후, ATTEND 상태 참가자 수를 기준으로 정원을 체크합니다. <br/>
+참가자 수가 최대 인원을 초과하면 전체 요청은 오류 처리되며 롤백됩니다.
+
+**📌 자동 상태 변경**
+- 참가자 수 == 최대 인원 → FULL로 자동 전환
+- FULL 상태에서 탈퇴 발생 → RECRUITING으로 자동 복귀
+
+</details>
+<details>
+<summary><h4>8. 모임 탈퇴(left) 정책</h4></summary>
+
+HOST는 탈퇴할 수 없습니다. <br>
+ATTEND 상태일 때만 탈퇴가 가능합니다.
+
+**탈퇴 처리 결과**
+- 상태는 LEFT로 변경(leftAt(탈퇴 시각)이 기록됩니다.)
+
+</details>
+<details> 
+<summary><h4>9. 참가자 수 계산 기준</h4></summary>
+
+참가자 수(participantCount)는 항상 ATTEND 상태만 기준으로 계산합니다. <br/>
+LEFT, KICKED, BANNED 상태는 참가자 수에 포함되지 않습니다.
+
+</details>
+<details> 
+<summary><h4>10. 모임 상세 조회 시 참가자 노출 정책</h4></summary>
+
+**HOST가 조회할 경우**
+- 모든 참가자 상태(ATTEND / LEFT / KICKED / BANNED) 확인 가능
+- 탈퇴 시각(leftAt) 포함
+
+**일반 사용자 또는 비로그인**
+- ATTEND 상태 참가자만 노출
+- 탈퇴·강퇴 정보는 노출되지 않음
+
+</details>
+<details>
+<summary><h4>11. 모임 수정 제한 정책</h4></summary>
+
+아래 경우에는 모임 수정이 불가능합니다.
+
+- 모임이 삭제된 경우
+- 모임 상태가 CANCELLED 또는 FINISHED인 경우
+
+</details>
+<details> <summary><h4>12. 모임 삭제 정책(Hard Delete)</h4></summary>
+
+모임 삭제는 HOST만 가능합니다. 삭제 순서는 다음과 같습니다.
+
+1. 참가자 정보 삭제
+2. 태그 연결 삭제
+3. 이미지 삭제 (variants → images)
+4. 모임 엔티티 삭제
+5. 트랜잭션 커밋 이후 이미지 파일(S3) 삭제
+
 </details>
