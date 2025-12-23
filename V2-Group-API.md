@@ -1895,7 +1895,7 @@ Authorization: Bearer {JWT}
 
 - 없음 (`{}` 보내도 무방)
 
-### 📤 Response (200 OK) — `GroupUserV2StatusResponse`
+### 📤 Response (200 OK)
 
 ```json
 {
@@ -2158,7 +2158,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 | ------- | ---- | ---- |
 | groupId | Long | O    |
 
-### **📤 Response (200 OK) — `GetKickTargetsResponse`**
+### **📤 Response (200 OK) `**
 
 ```json
 {
@@ -2205,7 +2205,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 요청은 kick-targets와 동일
 
-### 📤 Response (200 OK) — `GetBanTargetsResponse`
+### 📤 Response (200 OK) 
 
 ```json
 {
@@ -2251,7 +2251,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 - Authorization 필수
 - groupId path variable
 
-### **📤 Response (200 OK) — `GetBannedTargetsResponse`**
+### **📤 Response (200 OK) **
 
 ```json
 {
