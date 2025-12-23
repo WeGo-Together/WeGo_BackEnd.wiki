@@ -411,7 +411,7 @@ Authorization: Bearer {JWT}   // 로그인 시에만
 ### **📤 Response (200 OK)**
 
 ```json
-{
+`{
   "status": 200,
   "success": true,
   "data": {
@@ -508,7 +508,7 @@ Authorization: Bearer {JWT}   // 로그인 시에만
       }
     ]
   }
-}
+}`
 ```
 
 ------
@@ -1180,7 +1180,7 @@ Authorization: Bearer {JWT}
 - `type`이 들어오면 프론트 탭 의미를 지키기 위해 filter 기본값이 자동으로 맞춰집니다.
 - `myStatuses`를 쓰면 “내 상태 기반 목록 필터링”이 가능합니다(기본은 ATTEND)
 
-## 6. 모임 수정
+## **6. 모임 수정**
 
 ### **PATCH /api/v2/groups/{groupId}**
 
@@ -1194,7 +1194,7 @@ Authorization: Bearer {JWT}
 
 ------
 
-### 📥 Request
+### **📥 Request**
 
 ### **PATCH /api/v2/groups/{groupId}**
 
@@ -1213,7 +1213,13 @@ Authorization: Bearer {JWT}
 
 ------
 
-### Request Body – UpdateGroupV2Request
+**Request Body – UpdateGroupV2Request**
+
+> **images 필드는 생성(create)과 동일한 구조로 요청**합니다.
+>
+> - `images = null(생략)` → **이미지 변경 없음**
+> - `images = []` → **이미지 전체 삭제**
+> - `images = [{sortOrder, imageKey}, ...]` → **최종 상태(final state)** 로 교체/재정렬
 
 ```json
 {
@@ -1226,16 +1232,16 @@ Authorization: Bearer {JWT}
   "maxParticipants": 10,
   "status": "CLOSED",
   "tags": ["러닝", "주말"],
-  "imageKeys": [
-    "{{patch_img1_key}}",
-    "{{patch_img2_key}}"
+  "images": [
+    { "sortOrder": 0, "imageKey": "preUploadedKey_or_existingKey_1" },
+    { "sortOrder": 1, "imageKey": "preUploadedKey_or_existingKey_2" }
   ]
 }
 ```
 
 ------
 
-**✅ 수정 정책(핵심)**
+**수정 정책(핵심)**
 
 **1) 권한 정책: 호스트만 수정 가능**
 
@@ -1261,14 +1267,14 @@ Update 요청은 **null이면 변경하지 않음**이 기본입니다.
 - `maxParticipants = null` → 정원 변경 없음
 - `status = null` → 상태 변경 없음
 - `tags = null` → 태그 변경 없음
-- `imageKeys = null` → 이미지 변경 없음
+- `images = null` → 이미지 변경 없음
 
 ------
 
 **4) 제목(title) 정책**
 
 - null이면 변경 없음
-- 공백/빈 문자열은 불가
+- 공백/빈 문자열 불가
 - 최대 50자 제한
 - 양끝 공백 trim 후 저장
 
@@ -1298,11 +1304,11 @@ Update 요청은 **null이면 변경하지 않음**이 기본입니다.
 
 시간은 “부분 수정”이 가능하지만, 최종 상태에서 정책을 만족해야 합니다.
 
-- `startTime`만 수정: `startTime < 기존 endTime`을 만족해야 함(단, endTime이 null이면 허용)
-- `endTime`만 수정: `기존 startTime < endTime`을 만족해야 함
+- `startTime`만 수정: `startTime < 기존 endTime` 만족해야 함
+- `endTime`만 수정: `기존 startTime < endTime` 만족해야 함
 - 둘 다 수정: `startTime < endTime` 만족해야 함
 
-> 문서에서는 **endTime은 선택 값(X)** 이지만, 들어온다면 반드시 `startTime 이후`여야 합니다.
+> 문서에서는 endTime이 선택이더라도, 들어온다면 반드시 `startTime 이후`여야 합니다.
 
 ------
 
@@ -1310,11 +1316,9 @@ Update 요청은 **null이면 변경하지 않음**이 기본입니다.
 
 - null이면 변경 없음
 - 0 이하 불가(엔티티 레벨)
-- 그리고 핵심: **현재 ATTEND 인원보다 작게 줄일 수 없습니다.**
+- **현재 ATTEND 인원보다 작게 줄일 수 없습니다.**
 
-예)
-
-- 현재 ATTEND 7명인데 maxParticipants를 6으로 수정 요청 → 오류
+예) 현재 ATTEND 7명인데 maxParticipants를 6으로 수정 요청 → 오류
 
 ------
 
@@ -1330,7 +1334,7 @@ status가 들어오면 상태 전이를 수행합니다.
 - CANCELLED(취소)
 - FINISHED(종료)
 
-**허용되는 전이 규칙**
+허용되는 전이 규칙
 
 - RECRUITING → FULL / CLOSED / CANCELLED / FINISHED
 - FULL → RECRUITING / CLOSED / CANCELLED / FINISHED
@@ -1353,30 +1357,37 @@ status가 들어오면 상태 전이를 수행합니다.
 
 ------
 
-**11) 이미지(imageKeys) 수정 정책 (최종 상태 방식)**
+**11) 이미지(images) 수정 정책 (최종 상태 방식)**
 
-`imageKeys`는 “부분 수정”이 아니라 **최종 상태(final state)** 입니다.
+`images`는 “부분 수정”이 아니라 **최종 상태(final state)** 입니다.
 
-**11-1) imageKeys = null**
+**11-1) images = null(생략)**
 
 - 이미지 변경 없음
 
-**11-2) imageKeys = []**
+**11-2) images = []**
 
 - 이미지 전체 삭제(모임에 연결된 이미지 모두 제거)
 
-**11-3) imageKeys = [..] (1~3개)**
+**11-3) images = [..] (1~3개)**
 
-- 리스트에 있는 key만 남습니다.
+- 리스트에 있는 imageKey만 남습니다.
 - 리스트에 없는 기존 이미지는 삭제됩니다.
-- 리스트에 있고 기존에 없던 key는 **사전 업로드(pre-upload)된 imageKey**여야 하며, Redis에서 consume 후 신규 이미지로 생성됩니다.
-- 순서는 리스트 순서대로 `sortOrder = 0..` 재부여 (0번이 대표)
+- 리스트에 있고 기존에 없던 key는 **사전 업로드(pre-upload)된 imageKey**여야 하며,
+   Redis에서 consume 후 신규 이미지로 생성됩니다.
+- 최종 정렬은 **sortOrder 기반으로 결정**됩니다.
+  - 모든 item의 `sortOrder`가 null이면 → **요청 배열 순서가 최종 순서(0번이 대표)**
+  - 하나라도 `sortOrder`가 존재하면 → **sortOrder 오름차순 정렬**(동일값 금지)
+  - `sortOrder = null`인 항목은 0..2 중 **비어있는 순번으로 자동 배정**
 
 **11-4) 제한/검증**
 
 - 최대 3개 제한
-- 요청 내 중복 key 금지(중복이면 오류)
+- 요청 내 **중복 imageKey 금지**(중복이면 오류)
+- 요청 내 **중복 sortOrder 금지**(중복이면 오류)
+- sortOrder 범위: **0 이상**, 그리고 정책상 3장 제한이면 **0~2 범위 권장/강제**
 - 신규 key는 “업로더 = 요청자”여야 함(소유권 검증)
+- item이 null이거나 imageKey가 null/blank면 **400**
 
 ------
 
@@ -1387,11 +1398,11 @@ DB 유니크 제약 `(group_id, sort_order)` 때문에, 수정 시 안전하게 
 1. 요청에 없는 기존 이미지 삭제
 2. 남은 이미지를 임시 음수 sortOrder로 이동(충돌 방지)
 3. Redis pre-upload key를 consume하여 신규 이미지 생성(임시 큰 값 sortOrder)
-4. 최종적으로 요청 순서대로 sortOrder 0.. 부여
+4. 최종적으로 결정된 순서대로 sortOrder 0.. 부여
 
-------
+### **📤 Response (200 OK)**
 
-### 📤 Response (200 OK)
+(기존 응답 구조 동일 — 변경 없음)
 
 ```json
 {
@@ -1430,35 +1441,9 @@ DB 유니크 제약 `(group_id, sort_order)` 때문에, 수정 시 안전하게 
             "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222143949_0_168ffae5-533d-4438-8724-ffc908c76d44_100x100.webp"
           }
         ]
-      },
-      {
-        "groupImageId": 8,
-        "imageKey": "41d0cb0e-96e3-4f1b-a908-cd67530ee990",
-        "sortOrder": 1,
-        "variants": [
-          {
-            "variantId": 15,
-            "type": "CARD_440_240",
-            "width": 440,
-            "height": 240,
-            "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222143950_1_41d0cb0e-96e3-4f1b-a908-cd67530ee990_440x240.webp"
-          },
-          {
-            "variantId": 16,
-            "type": "THUMBNAIL_100_100",
-            "width": 100,
-            "height": 100,
-            "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222143950_1_41d0cb0e-96e3-4f1b-a908-cd67530ee990_100x100.webp"
-          }
-        ]
       }
     ],
-    "tags": [
-      "러닝",
-      "주말"
-    ],
+    "tags": ["러닝", "주말"],
     "description": "설명 수정 - 일정/장소/참여 조건을 업데이트했습니다.",
     "maxParticipants": 10,
     "updatedAt": "2025-12-22T14:40:07.41714"
@@ -1466,14 +1451,13 @@ DB 유니크 제약 `(group_id, sort_order)` 때문에, 수정 시 안전하게 
 }
 ```
 
-------
-
-**📝 특징 및 주의**사항
+**📝 특징 및 주의사항(최신)**
 
 - 호스트만 수정 가능
 - CANCELLED, FINISHED는 수정 불가
-- tags는 “교체”, imageKeys는 “최종 상태”로 동작
-- 신규 이미지 추가는 반드시 **사전 업로드 imageKey**를 사용해야 하며, **consume(1회성)** 됩니다.
+- tags는 “교체”
+- **images는 create와 동일 스펙**이며 “최종 상태”로 동작
+- 신규 이미지 추가는 반드시 **사전 업로드 imageKey**를 사용해야 하며 **consume(1회성)** 됩니다.
 - 정원은 현재 ATTEND 인원보다 작게 줄일 수 없습니다.
 
 ## 7. 모임 삭제 (Hard Delete)
@@ -1881,3 +1865,411 @@ Authorization: Bearer {JWT}
 - 나가면 `LEFT + leftAt 기록`
 - 나가기 이후 **FULL → RECRUITING 자동 복귀**(자리가 생기면 다시 모집 가능)
 - 응답 포맷은 attend와 동일
+
+## 10. 승인 (Approval Required 모임 전용)
+
+### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/approve**
+
+`APPROVAL_REQUIRED` 모임에서 **호스트가 PENDING 사용자를 승인**하여 `ATTEND`로 전환합니다.
+
+- **PENDING → ATTEND**
+- 호스트만 가능
+
+### 📥 Request
+
+**Headers**
+
+| 이름          | 값               | 필수          |
+| ------------- | ---------------- | ------------- |
+| Authorization | Bearer {JWT}     | O             |
+| Content-Type  | application/json | X (바디 없음) |
+
+**Path Variables**
+
+| 이름         | 타입 | 필수 | 설명              |
+| ------------ | ---- | ---- | ----------------- |
+| groupId      | Long | O    | 모임 ID           |
+| targetUserId | Long | O    | 승인 대상 유저 ID |
+
+**Body**
+
+- 없음 (`{}` 보내도 무방)
+
+### 📤 Response (200 OK) — `GroupUserV2StatusResponse`
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 1,
+    "groupStatus": "RECRUITING",
+    "joinPolicy": "APPROVAL_REQUIRED",
+    "participantCount": 1,
+    "maxParticipants": 5,
+    "myMembership": {
+      "groupUserId": 2,
+      "role": "MEMBER",
+      "status": "PENDING",
+      "joinedAt": "2025-12-23T15:58:43.6054962",
+      "leftAt": null
+    },
+    "serverTime": "2025-12-23T15:58:43.6155677"
+  }
+}
+```
+
+**❗ 오류 케이스(대표)**
+
+- **401 Unauthorized**: 인증 실패
+- **403 Forbidden**: 호스트가 아님
+- **404 Not Found**: groupId 또는 targetUserId에 해당하는 리소스 없음
+- **409 Conflict / 400 정책 오류**
+  - 대상이 `PENDING`이 아님(이미 ATTEND/REJECTED/LEFT/KICKED/BANNED 등)
+  - 모임 joinPolicy가 승인제가 아님
+
+------
+
+## 11. 거절 (Approval Required 모임 전용)
+
+### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/reject**
+
+호스트가 **PENDING 사용자를 거절**하여 `REJECTED`로 전환합니다.
+
+- **PENDING → REJECTED**
+- 호스트만 가능
+
+### **📥 Request**
+
+**Headers**
+
+| 이름          | 값               | 필수          |
+| ------------- | ---------------- | ------------- |
+| Authorization | Bearer {JWT}     | O             |
+| Content-Type  | application/json | X (바디 없음) |
+
+**Path Variables**
+
+| 이름         | 타입 | 필수 | 설명              |
+| ------------ | ---- | ---- | ----------------- |
+| groupId      | Long | O    | 모임 ID           |
+| targetUserId | Long | O    | 승인 대상 유저 ID |
+
+**Body**
+
+- 없음 (`{}` 보내도 무방)
+
+### 📤 Response (200 OK)
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 1,
+    "groupStatus": "RECRUITING",
+    "joinPolicy": "APPROVAL_REQUIRED",
+    "participantCount": 2,
+    "maxParticipants": 5,
+    "targetMembership": {
+      "userId": 104,
+      "groupUserId": 3,
+      "status": "REJECTED"
+    },
+    "serverTime": "2025-12-23T16:00:53.9521493"
+  }
+}
+```
+
+`targetMembership.status = "REJECTED"` 로 내려옵니다.
+
+**❗ 오류 케이스(대표)**
+
+approve와 동일 (PENDING이 아닌 경우 등)
+
+------
+
+## 12. 강퇴 (Kick)
+
+### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/kick**
+
+호스트가 모임 참여자를 **강퇴**하여 `KICKED`로 전환합니다.
+
+- 일반적으로 **ATTEND → KICKED**
+- 호스트만 가능
+- 강퇴 후 `participantCount(ATTEND)`가 줄어들 수 있으며, FULL이면 RECRUITING 복귀 같은 후처리가 있을 수 있습니다(내부 정책에 맞춤)
+
+### **📥 Request**
+
+**Headers**
+
+| 이름          | 값               | 필수 |
+| ------------- | ---------------- | ---- |
+| Authorization | Bearer {JWT}     | O    |
+| Content-Type  | application/json | X    |
+
+**Path Variables**
+
+| 이름         | 타입 | 필수 | 설명              |
+| ------------ | ---- | ---- | ----------------- |
+| groupId      | Long | O    | 모임 ID           |
+| targetUserId | Long | O    | 강퇴 대상 유저 ID |
+
+**Body**
+
+- 없음
+
+### **📤 Response (200 OK)**
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 1,
+    "groupStatus": "RECRUITING",
+    "joinPolicy": "FREE",
+    "participantCount": 2,
+    "maxParticipants": 5,
+    "targetMembership": {
+      "userId": 103,
+      "groupUserId": 3,
+      "status": "KICKED"
+    },
+    "serverTime": "2025-12-23T16:06:47.8129076"
+  }
+}
+```
+
+**❗ 오류 케이스(대표)**
+
+- **403 Forbidden**: 호스트가 아님
+- **409 Conflict / 400 정책 오류**
+  - 대상이 ATTEND가 아니라 강퇴 불가(예: 이미 LEFT/KICKED/BANNED/REJECTED/PENDING 등)
+  - 호스트 자신을 kick 시도
+
+------
+
+## 13. 차단 (Ban)
+
+### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/ban**
+
+호스트가 특정 유저를 **차단**하여 `BANNED` 상태로 전환합니다.
+
+- ATTEND 사용자라면 **ATTEND → BANNED** (즉시 참여 불가 처리)
+- 과거 멤버십이 없더라도, 정책에 따라 차단 “기록”을 만들 수 있습니다(프로젝트 정책에 맞춤)
+- 호스트만 가능
+
+### **📤 Response (200 OK)**
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 1,
+    "groupStatus": "RECRUITING",
+    "joinPolicy": "FREE",
+    "participantCount": 2,
+    "maxParticipants": 5,
+    "targetMembership": {
+      "userId": 103,
+      "groupUserId": 2,
+      "status": "BANNED"
+    },
+    "serverTime": "2025-12-23T16:08:07.5338729"
+  }
+}
+```
+
+**❗ 오류 케이스(대표)**
+
+- **403 Forbidden**: 호스트가 아님
+- **409 Conflict / 400 정책 오류**
+  - 이미 BANNED인 유저를 다시 ban
+  - 호스트 자신을 ban 시도
+  - 정책상 ban 불가 상태
+
+------
+
+## 14. 차단 해제 (Unban)
+
+### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/unban**
+
+호스트가 **차단된 유저를 차단 해제**합니다.
+
+- **BANNED → (차단 해제 상태로 복귀)**
+- “복귀 상태”는 프로젝트 정책에 따라 다를 수 있습니다.
+  - 예: `LEFT`로 돌리거나, “일반 상태(LEFT)”로 두고 재참여는 attend에서 처리
+- 호스트만 가능
+
+### **📤 Response (200 OK)**
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 1,
+    "groupStatus": "RECRUITING",
+    "joinPolicy": "FREE",
+    "participantCount": 2,
+    "maxParticipants": 5,
+    "targetMembership": {
+      "userId": 103,
+      "groupUserId": 2,
+      "status": "KICKED"
+    },
+    "serverTime": "2025-12-23T16:08:43.0092063"
+  }
+}
+```
+
+`targetMembership.status`가 “차단 해제 후 KICKED 상태”로 내려옵니다.
+
+**❗ 오류 케이스(대표)**
+
+- **403 Forbidden**: 호스트가 아님
+- **409 Conflict / 400 정책 오류**
+  - 대상이 BANNED가 아닌데 unban 시도
+
+------
+
+## 15. 강퇴 대상 조회 (Kick Targets)
+
+### **GET /api/v2/groups/{groupId}/attendance/kick-targets**
+
+호스트가 **현재 강퇴 가능한 대상 목록**을 조회합니다.
+
+- 일반적으로 `ATTEND` 상태 중 **HOST 본인을 제외한 대상**
+- 정책에 따라 MANAGER 제외 등 확장 가능
+
+### **📥 Request**
+
+**Headers**
+
+| 이름          | 값           | 필수 |
+| ------------- | ------------ | ---- |
+| Authorization | Bearer {JWT} | O    |
+
+**Path Variables**
+
+| 이름    | 타입 | 필수 |
+| ------- | ---- | ---- |
+| groupId | Long | O    |
+
+### **📤 Response (200 OK) — `GetKickTargetsResponse`**
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 1,
+    "targets": [
+      {
+        "userId": 103,
+        "nickName": "KickMember1",
+        "profileImage": null,
+        "groupUserId": 3,
+        "status": "ATTEND",
+        "joinedAt": "2025-12-23T16:06:20.216063"
+      },
+      {
+        "userId": 104,
+        "nickName": "KickMember2",
+        "profileImage": null,
+        "groupUserId": 2,
+        "status": "ATTEND",
+        "joinedAt": "2025-12-23T16:04:16.415618"
+      }
+    ],
+    "serverTime": "2025-12-23T16:06:26.3672819"
+  }
+}
+```
+
+**❗ 오류 케이스**
+
+- 401, 403(호스트 아님), 404(group 없음)
+
+------
+
+## 16. 차단 대상 조회 (Ban Targets)
+
+### **GET /api/v2/groups/{groupId}/attendance/ban-targets**
+
+호스트가 **차단 가능한 대상 목록**을 조회합니다.
+
+- 일반적으로 “현재 모임에 관여한 유저 중 BANNED가 아닌 사용자” 혹은 “ATTEND/LEFT/KICKED 등”
+
+요청은 kick-targets와 동일
+
+### 📤 Response (200 OK) — `GetBanTargetsResponse`
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 1,
+    "targets": [
+      {
+        "userId": 103,
+        "nickName": "BanMembers1",
+        "profileImage": null,
+        "groupUserId": 2,
+        "status": "ATTEND",
+        "joinedAt": "2025-12-23T16:09:32.24421"
+      },
+      {
+        "userId": 104,
+        "nickName": "BanMembers2",
+        "profileImage": null,
+        "groupUserId": 3,
+        "status": "ATTEND",
+        "joinedAt": "2025-12-23T16:07:49.3982"
+      }
+    ],
+    "serverTime": "2025-12-23T16:10:10.6443403"
+  }
+}
+```
+
+응답 구조는 kick-targets와 유사하게 `targets` 배열을 포함합니다.
+
+------
+
+## 17. 차단된 유저 목록 조회 (Banned Targets)
+
+### **GET /api/v2/groups/{groupId}/attendance/banned-targets**
+
+호스트가 **현재 BANNED 상태인 유저 목록**을 조회합니다.
+
+### **📥 Request**
+
+- Authorization 필수
+- groupId path variable
+
+### **📤 Response (200 OK) — `GetBannedTargetsResponse`**
+
+```json
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 1,
+    "targets": [
+      {
+        "userId": 103,
+        "nickName": "BanMembers1",
+        "profileImage": null,
+        "groupUserId": 2,
+        "status": "BANNED",
+        "joinedAt": "2025-12-23T16:09:32.24421"
+      }
+    ],
+    "serverTime": "2025-12-23T16:11:00.8673094"
+  }
+}
+```
