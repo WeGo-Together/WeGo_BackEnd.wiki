@@ -1866,11 +1866,11 @@ Authorization: Bearer {JWT}
 - 나가기 이후 **FULL → RECRUITING 자동 복귀**(자리가 생기면 다시 모집 가능)
 - 응답 포맷은 attend와 동일
 
-## 10. 승인 (Approval Required 모임 전용)
+## 10. 승인
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/approve**
 
-`APPROVAL_REQUIRED` 모임에서 **호스트가 PENDING 사용자를 승인**하여 `ATTEND`로 전환합니다.
+Approval Required 모임 전용. `APPROVAL_REQUIRED` 모임에서 **호스트가 PENDING 사용자를 승인**하여 `ATTEND`로 전환합니다.
 
 - **PENDING → ATTEND**
 - 호스트만 가능
@@ -1930,11 +1930,11 @@ Authorization: Bearer {JWT}
 
 ------
 
-## 11. 거절 (Approval Required 모임 전용)
+## 11. 거절
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/reject**
 
-호스트가 **PENDING 사용자를 거절**하여 `REJECTED`로 전환합니다.
+Approval Required 모임 전용. 호스트가 **PENDING 사용자를 거절**하여 `REJECTED`로 전환합니다.
 
 - **PENDING → REJECTED**
 - 호스트만 가능
@@ -1989,7 +1989,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 ------
 
-## 12. 강퇴 (Kick)
+## 12. 강퇴
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/kick**
 
@@ -2050,7 +2050,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 ------
 
-## 13. 차단 (Ban)
+## 13. 차단 
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/ban**
 
@@ -2092,7 +2092,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 ------
 
-## 14. 차단 해제 (Unban)
+## 14. 차단 해제
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/unban**
 
@@ -2135,7 +2135,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 ------
 
-## 15. 강퇴 대상 조회 (Kick Targets)
+## 15. 강퇴 대상 조회
 
 ### **GET /api/v2/groups/{groupId}/attendance/kick-targets**
 
@@ -2195,7 +2195,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 ------
 
-## 16. 차단 대상 조회 (Ban Targets)
+## 16. 차단 대상 조회
 
 ### **GET /api/v2/groups/{groupId}/attendance/ban-targets**
 
@@ -2240,7 +2240,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 ------
 
-## 17. 차단된 유저 목록 조회 (Banned Targets)
+## 17. 차단된 유저 목록 조회
 
 ### **GET /api/v2/groups/{groupId}/attendance/banned-targets**
 
