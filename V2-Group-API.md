@@ -155,6 +155,7 @@ images: [file1, file2]
 {
   "title": "강남에서 하는 자바 스터디 - PNG/JPG 테스트",
   "location": "서울 강남구",
+  "joinPolicy": "FREE",
   "locationDetail": "강남역 2번 출구 근처 카페",
   "startTime": "2026-12-10T19:00:00",
   "endTime": "2026-12-10T21:00:00",
@@ -168,11 +169,11 @@ images: [file1, file2]
   "images": [
     {
       "sortOrder": 1,
-      "imageKey": "8f982cf4-42a3-4bad-b1d8-e870026bd013"
+      "imageKey": "{{img0_key}}"
     },
     {
       "sortOrder": 2,
-      "imageKey": "e7e36318-b34d-41d4-aaed-c200e0db6fc4"
+      "imageKey": "{{img1_key}}"
     }
   ]
 }
@@ -186,6 +187,7 @@ images: [file1, file2]
 | --------------- | --------------------------- | ---- | ------------------------------------ |
 | title           | String                      | O    | 모임 제목 (1~50자)                   |
 | location        | String                      | O    | 모임 위치(필수)                      |
+| joinPolicy      | String                      | O    | 모임 정책                            |
 | locationDetail  | String                      | X    | 상세 위치                            |
 | startTime       | LocalDateTime               | O    | 시작 시간(현재 이후)                 |
 | endTime         | LocalDateTime               | X    | 종료 시간(현재 이후, startTime 이후) |
@@ -236,20 +238,20 @@ images: [file1, file2]
   "success": true,
   "data": {
     "id": 2,
-    "title": "강남에서 하는 자바 스터디 - PNG/JPG 테스트",
+    "title": "A,B 이미지 모임",
+    "joinPolicy": "FREE",
     "status": "RECRUITING",
     "address": {
       "location": "서울 강남구",
-      "locationDetail": "강남역 2번 출구 근처 카페"
+      "locationDetail": "어딘가"
     },
     "startTime": "2026-12-10T19:00:00",
     "endTime": "2026-12-10T21:00:00",
     "tags": [
-      "백엔드",
       "스터디",
       "자바"
     ],
-    "description": "PNG/JPG 업로드 후 imageKey를 이용해서 모임을 생성하는 테스트입니다.",
+    "description": "A 대표, B 보조",
     "participantCount": 1,
     "maxParticipants": 12,
     "createdBy": {
@@ -263,55 +265,55 @@ images: [file1, file2]
       "userId": 102,
       "role": "HOST",
       "status": "ATTEND",
-      "joinedAt": "2025-12-22T14:20:18.4349042",
+      "joinedAt": "2025-12-23T17:07:35.269796",
       "leftAt": null
     },
-    "createdAt": "2025-12-22T14:20:18.4451275",
-    "updatedAt": "2025-12-22T14:20:18.4451275",
+    "createdAt": "2025-12-23T17:07:35.2783251",
+    "updatedAt": "2025-12-23T17:07:35.2783251",
     "images": [
       {
-        "groupImageId": 1,
-        "imageKey": "8f982cf4-42a3-4bad-b1d8-e870026bd013",
-        "sortOrder": 1,
+        "groupImageId": 5,
+        "imageKey": "1624e5ec-843d-477d-afb0-9bea75a4f9d3",
+        "sortOrder": 0,
         "variants": [
           {
-            "variantId": 1,
+            "variantId": 9,
             "type": "CARD_440_240",
             "width": 440,
             "height": 240,
             "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222141747_0_8f982cf4-42a3-4bad-b1d8-e870026bd013_440x240.webp"
+            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223170731_0_1624e5ec-843d-477d-afb0-9bea75a4f9d3_440x240.webp"
           },
           {
-            "variantId": 2,
+            "variantId": 10,
             "type": "THUMBNAIL_100_100",
             "width": 100,
             "height": 100,
             "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222141747_0_8f982cf4-42a3-4bad-b1d8-e870026bd013_100x100.webp"
+            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223170731_0_1624e5ec-843d-477d-afb0-9bea75a4f9d3_100x100.webp"
           }
         ]
       },
       {
-        "groupImageId": 2,
-        "imageKey": "e7e36318-b34d-41d4-aaed-c200e0db6fc4",
-        "sortOrder": 2,
+        "groupImageId": 6,
+        "imageKey": "61ea9088-596d-415e-9ba4-8f0a3bf69e3f",
+        "sortOrder": 1,
         "variants": [
           {
-            "variantId": 3,
+            "variantId": 11,
             "type": "CARD_440_240",
             "width": 440,
             "height": 240,
             "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222141748_1_e7e36318-b34d-41d4-aaed-c200e0db6fc4_440x240.webp"
+            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223170731_1_61ea9088-596d-415e-9ba4-8f0a3bf69e3f_440x240.webp"
           },
           {
-            "variantId": 4,
+            "variantId": 12,
             "type": "THUMBNAIL_100_100",
             "width": 100,
             "height": 100,
             "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222141748_1_e7e36318-b34d-41d4-aaed-c200e0db6fc4_100x100.webp"
+            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223170731_1_61ea9088-596d-415e-9ba4-8f0a3bf69e3f_100x100.webp"
           }
         ]
       }
@@ -411,23 +413,24 @@ Authorization: Bearer {JWT}   // 로그인 시에만
 ### **📤 Response (200 OK)**
 
 ```json
-`{
+{
   "status": 200,
   "success": true,
   "data": {
     "id": 1,
-    "title": "강남에서 하는 자바 스터디 - PNG/JPG 테스트",
+    "title": "참여 취소 테스트용 자바 스터디",
+    "joinPolicy": "FREE",
     "status": "RECRUITING",
     "address": {
-      "location": "서울 강남구",
-      "locationDetail": "강남역 2번 출구 근처 카페"
+      "location": "서울 서초구",
+      "locationDetail": "교대역 1번 출구 근처 카페"
     },
     "startTime": "2026-12-20T19:00:00",
     "endTime": "2026-12-20T21:00:00",
     "images": [
       {
         "groupImageId": 1,
-        "imageKey": "b3e85960-f453-439a-85cd-ebaf196e826e",
+        "imageKey": "12a420df-708e-43d3-8689-8b92b5b99419",
         "sortOrder": 0,
         "variants": [
           {
@@ -436,7 +439,7 @@ Authorization: Bearer {JWT}   // 로그인 시에만
             "width": 440,
             "height": 240,
             "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142247_0_b3e85960-f453-439a-85cd-ebaf196e826e_440x240.webp"
+            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223172948_0_12a420df-708e-43d3-8689-8b92b5b99419_440x240.webp"
           },
           {
             "variantId": 2,
@@ -444,13 +447,13 @@ Authorization: Bearer {JWT}   // 로그인 시에만
             "width": 100,
             "height": 100,
             "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142247_0_b3e85960-f453-439a-85cd-ebaf196e826e_100x100.webp"
+            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223172948_0_12a420df-708e-43d3-8689-8b92b5b99419_100x100.webp"
           }
         ]
       },
       {
         "groupImageId": 2,
-        "imageKey": "d954d694-d0f8-4f12-a5ad-2dfa5438b7e1",
+        "imageKey": "bc663675-9986-4a67-8dc6-8fa69e730ef3",
         "sortOrder": 1,
         "variants": [
           {
@@ -459,7 +462,7 @@ Authorization: Bearer {JWT}   // 로그인 시에만
             "width": 440,
             "height": 240,
             "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142248_1_d954d694-d0f8-4f12-a5ad-2dfa5438b7e1_440x240.webp"
+            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223172949_1_bc663675-9986-4a67-8dc6-8fa69e730ef3_440x240.webp"
           },
           {
             "variantId": 4,
@@ -467,32 +470,31 @@ Authorization: Bearer {JWT}   // 로그인 시에만
             "width": 100,
             "height": 100,
             "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142248_1_d954d694-d0f8-4f12-a5ad-2dfa5438b7e1_100x100.webp"
+            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223172949_1_bc663675-9986-4a67-8dc6-8fa69e730ef3_100x100.webp"
           }
         ]
       }
     ],
     "tags": [
-      "자바",
-      "백엔드",
-      "스터디"
+      "참여취소테스트",
+      "자바"
     ],
-    "description": "PNG/JPG 업로드 후 imageKey를 이용해서 모임을 생성하는 테스트입니다.",
-    "participantCount": 1,
-    "maxParticipants": 12,
+    "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
+    "participantCount": 3,
+    "maxParticipants": 5,
     "createdBy": {
       "userId": 102,
-      "nickName": "Beemo",
+      "nickName": "HostTwo",
       "profileImage": null,
       "profileMessage": null
     },
-    "createdAt": "2025-12-22T14:22:50.55489",
-    "updatedAt": "2025-12-22T14:22:50.55489",
+    "createdAt": "2025-12-23T17:29:52.273873",
+    "updatedAt": "2025-12-23T17:29:52.273873",
     "myMembership": {
-      "groupUserId": 1,
-      "role": "HOST",
+      "groupUserId": 3,
+      "role": "MEMBER",
       "status": "ATTEND",
-      "joinedAt": "2025-12-22T14:22:50.537201",
+      "joinedAt": "2025-12-23T17:30:09.180863",
       "leftAt": null
     },
     "joinedMembers": [
@@ -501,14 +503,34 @@ Authorization: Bearer {JWT}   // 로그인 시에만
         "groupUserId": 1,
         "role": "HOST",
         "status": "ATTEND",
-        "nickName": "Beemo",
+        "nickName": "HostTwo",
         "profileImage": null,
-        "joinedAt": "2025-12-22T14:22:50.537201",
+        "joinedAt": "2025-12-23T17:29:52.255956",
+        "leftAt": null
+      },
+      {
+        "userId": 103,
+        "groupUserId": 2,
+        "role": "MEMBER",
+        "status": "ATTEND",
+        "nickName": "CancelMember1",
+        "profileImage": null,
+        "joinedAt": "2025-12-23T17:30:07.159424",
+        "leftAt": null
+      },
+      {
+        "userId": 104,
+        "groupUserId": 3,
+        "role": "MEMBER",
+        "status": "ATTEND",
+        "nickName": "CancelMember2",
+        "profileImage": null,
+        "joinedAt": "2025-12-23T17:30:09.180863",
         "leftAt": null
       }
     ]
   }
-}`
+}
 ```
 
 ------
@@ -519,6 +541,7 @@ Authorization: Bearer {JWT}   // 로그인 시에만
 | ---------------- | ---------------- | ---------------------------------------------------- |
 | id               | Long             | 모임 ID                                              |
 | title            | String           | 모임 제목                                            |
+| joinPolicy       | String           | 모임 정책                                            |
 | status           | GroupV2Status    | 모임 상태(RECRUITING/FULL/CLOSED/CANCELLED/FINISHED) |
 | address          | Address          | 위치 정보(location, locationDetail)                  |
 | startTime        | LocalDateTime    | 시작 시간                                            |
@@ -719,6 +742,7 @@ GET /api/v2/groups?includeStatuses=RECRUITING
       {
         "id": 6,
         "title": "참여 취소 테스트용 자바 스터디",
+        "joinPolicy": "FREE",
         "status": "RECRUITING",
         "location": "서울 서초구",
         "locationDetail": "교대역 1번 출구 근처 카페",
@@ -748,7 +772,8 @@ GET /api/v2/groups?includeStatuses=RECRUITING
       {
         "id": 5,
         "title": "참여 취소 테스트용 자바 스터디",
-        "status": "RECRUITING",
+        "joinPolicy": "FREE",
+			 "status": "RECRUITING",
         "location": "서울 서초구",
         "locationDetail": "교대역 1번 출구 근처 카페",
         "startTime": "2026-12-20T19:00:00",
@@ -778,6 +803,7 @@ GET /api/v2/groups?includeStatuses=RECRUITING
         "id": 4,
         "title": "참여 취소 테스트용 자바 스터디",
         "status": "RECRUITING",
+        "joinPolicy": "FREE",
         "location": "서울 서초구",
         "locationDetail": "교대역 1번 출구 근처 카페",
         "startTime": "2026-12-20T19:00:00",
@@ -807,6 +833,7 @@ GET /api/v2/groups?includeStatuses=RECRUITING
         "id": 3,
         "title": "참여 취소 테스트용 자바 스터디",
         "status": "RECRUITING",
+        "joinPolicy": "FREE",
         "location": "서울 서초구",
         "locationDetail": "교대역 1번 출구 근처 카페",
         "startTime": "2026-12-20T19:00:00",
@@ -835,6 +862,7 @@ GET /api/v2/groups?includeStatuses=RECRUITING
       {
         "id": 2,
         "title": "참여 취소 테스트용 자바 스터디",
+        "joinPolicy": "FREE",
         "status": "RECRUITING",
         "location": "서울 서초구",
         "locationDetail": "교대역 1번 출구 근처 카페",
@@ -876,6 +904,7 @@ GET /api/v2/groups?includeStatuses=RECRUITING
         "id": 1,
         "title": "참여 취소 테스트용 자바 스터디",
         "status": "RECRUITING",
+        "joinPolicy": "FREE",
         "location": "서울 서초구",
         "locationDetail": "교대역 1번 출구 근처 카페",
         "startTime": "2026-12-20T19:00:00",
@@ -915,6 +944,7 @@ GET /api/v2/groups?includeStatuses=RECRUITING
 | ---------------- | ------------------- | -------------------------------------------------- |
 | id               | Long                | 모임 ID                                            |
 | title            | String              | 제목                                               |
+| joinPolicy       | String              | 모임 정책                                          |
 | status           | GroupV2Status       | 상태(뱃지/표시용)                                  |
 | location         | String              | 위치                                               |
 | locationDetail   | String              | 상세 위치                                          |
@@ -1111,6 +1141,7 @@ Authorization: Bearer {JWT}
         "id": 1,
         "title": "참여 취소 테스트용 자바 스터디",
         "status": "RECRUITING",
+        "joinPolicy": "FREE",
         "location": "서울 서초구",
         "locationDetail": "교대역 1번 출구 근처 카페",
         "startTime": "2026-12-20T19:00:00",
@@ -1225,6 +1256,7 @@ Authorization: Bearer {JWT}
 {
   "title": "모임 제목 수정",
   "description": "설명 수정 - 일정/장소/참여 조건을 업데이트했습니다.",
+  "joinPolicy": "FREE",
   "location": "서울 강남구",
   "locationDetail": "역삼역 2번 출구",
   "startTime": "2025-12-30T19:00:00",
@@ -1411,7 +1443,8 @@ DB 유니크 제약 `(group_id, sort_order)` 때문에, 수정 시 안전하게 
   "data": {
     "id": 2,
     "title": "모임 제목 수정",
-    "status": "RECRUITING",
+    "joinPolicy": "FREE",
+    "status": "CLOSED",
     "address": {
       "location": "서울 강남구",
       "locationDetail": "역삼역 2번 출구"
@@ -1870,7 +1903,7 @@ Authorization: Bearer {JWT}
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/approve**
 
-Approval Required 모임 전용. `APPROVAL_REQUIRED` 모임에서 **호스트가 PENDING 사용자를 승인**하여 `ATTEND`로 전환합니다.
+ Approval Required 모임 전용. `APPROVAL_REQUIRED` 모임에서 **호스트가 PENDING 사용자를 승인**하여 `ATTEND`로 전환합니다.
 
 - **PENDING → ATTEND**
 - 호스트만 가능
@@ -1934,7 +1967,7 @@ Approval Required 모임 전용. `APPROVAL_REQUIRED` 모임에서 **호스트가
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/reject**
 
-Approval Required 모임 전용. 호스트가 **PENDING 사용자를 거절**하여 `REJECTED`로 전환합니다.
+ Approval Required 모임 전용. 호스트가 **PENDING 사용자를 거절**하여 `REJECTED`로 전환합니다.
 
 - **PENDING → REJECTED**
 - 호스트만 가능
@@ -2050,7 +2083,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 ------
 
-## 13. 차단 
+## 13. 차단
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/ban**
 
