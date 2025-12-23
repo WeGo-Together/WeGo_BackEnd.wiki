@@ -1411,7 +1411,7 @@ DB 유니크 제약 `(group_id, sort_order)` 때문에, 수정 시 안전하게 
   "data": {
     "id": 2,
     "title": "모임 제목 수정",
-    "status": "CLOSED",
+    "status": "RECRUITING",
     "address": {
       "location": "서울 강남구",
       "locationDetail": "역삼역 2번 출구"
