@@ -418,7 +418,7 @@ Authorization: Bearer {JWT}   // 로그인한 경우에만 전달
 
 ------
 
-### **📤 Response (200 OK) **
+### **📤 Response (200 OK)**
 
 > ⚠️ 응답의 `images`는 **항상 `sortOrder` 오름차순**으로 정렬되며, `sortOrder=0`이 대표 이미지입니다.
 >  ⚠️ 비로그인인 경우 `myMembership`는 **반드시 null** 입니다.
