@@ -1,5 +1,3 @@
-## 📘 Group API (V2) 명세서
-
 ## 1. 모임 이미지 사전 업로드 (Pre-upload)
 
 ### **POST /api/v2/groups/images/upload**
@@ -7,7 +5,12 @@
 모임 생성 또는 수정 전에 **이미지를 사전 업로드**하는 API입니다. <br />
  업로드된 파일은 즉시 저장소(S3)에 업로드되며, 서버는 업로드 결과로 **imageKey + 리사이즈된 URL 세트(440x240, 100x100)** 를 반환합니다. <br />
 
-이 API에서 발급된 `imageKey`는 이후 **모임 생성 / 모임 수정에서만 1회 사용 가능(consumed)합니다.**
+이 API에서 발급된 `imageKey`는 이후 **모임 생성 / 모임 수정에서만 1회 사용 가능(consumed)** 합니다.
+
+> 📌 역할 분리(중요)
+>
+> - **Pre-upload 단계의 `sortOrder`는 “업로드 요청 배열의 순서”를 그대로 반영한 값**입니다.
+> - **최종 정렬/대표 이미지 확정은 Create/Update 요청의 `images.sortOrder` 규칙이 책임집니다.**
 
 ------
 
@@ -22,26 +25,43 @@
 
 **Body (multipart/form-data)**
 
-| 필드명 | 타입   | 필수 | 설명                                 |
-| ------ | ------ | ---- | ------------------------------------ |
-| images | File[] | O    | 업로드할 이미지 파일 목록 (최대 3장) |
+| 필드명 | 타입   | 필수 | 설명                              |
+| ------ | ------ | ---- | --------------------------------- |
+| images | File[] | O    | 업로드할 이미지 파일 목록 (1~3장) |
 
-**업로드 정책**
+------
 
-- 이미지 개수는 **최대 3장**
+**📌 업로드 정책**
+
+- 이미지 개수는 **최소 1장, 최대 3장**
+- `images` 필드가 없거나 빈 배열이면 오류
 - 업로드된 이미지는 서버에서 **WEBP 포맷**으로 변환됩니다.
 - 서버는 업로드된 이미지 1장당 아래 2가지 변형(Variant)을 생성합니다.
   - **CARD**: 440x240 (WEBP)
   - **THUMBNAIL**: 100x100 (WEBP)
+- 업로드 요청 내 이미지 **순서가 pre-upload 응답의 sortOrder(0부터)** 로 고정됩니다.
 
-**Example Request**
+------
+
+**📌 업로드 제한 (추가)**
+
+- 허용 MIME 타입: `image/jpeg`, `image/png`, `image/webp`
+- 파일 최대 크기: **각 파일 5MB 이하**
+- 요청 총합 크기: **최대 15MB**
+- 이미지 최소 해상도(권장): **가로 440px 이상**
+  - 최소 해상도 미만 파일은 오류로 처리될 수 있습니다.
+
+------
+
+**📥 Example Request**
 
 ```json
 POST /api/v2/groups/images/upload
-Content-Type: multipart/form-data
 Authorization: Bearer {JWT}
+Content-Type: multipart/form-data
 
-images: [file1, file2]
+images: file1
+images: file2
 ```
 
 ------
@@ -96,7 +116,7 @@ images: [file1, file2]
 
 1. **imageKey는 “사전 업로드 결과 키”입니다.**
 
-- 모임 생성/수정 시 서버는 imageKey를 통해 “서버가 보증한 URL 세트”를 확정 등록합니다.
+- 모임 생성/수정 시 서버는 imageKey를 통해 **서버가 보증한 이미지 URL 세트**를 확정 등록합니다.
 
 1. **유효기간(TTL)은 2시간입니다.**
 
@@ -104,13 +124,13 @@ images: [file1, file2]
 
 1. **업로더만 사용할 수 있습니다.**
 
-- imageKey에는 uploaderId가 저장됩니다.
+- imageKey에는 uploaderId가 함께 저장됩니다.
 - 모임 생성/수정 요청자와 uploaderId가 다르면 오류가 발생합니다.
 
 1. **imageKey는 1회성(consumed)입니다.**
 
-- 모임 생성/수정에서 사용되는 순간 Redis에서 **조회 후 삭제(getAndDelete)** 됩니다.
-- 같은 imageKey를 여러 번 사용하거나, 다른 모임에 재사용할 수 없습니다.
+- 모임 생성/수정에서 사용되는 순간 Redis에서 **조회 후 즉시 삭제(getAndDelete)** 됩니다.
+- 한 번 사용되었거나 만료된 imageKey는 다시 사용할 수 없습니다.
 
 1. **최대 업로드 3장 제한**
 
@@ -118,18 +138,23 @@ images: [file1, file2]
 
 ------
 
-**❗ 오류 케이스 (예상 시나리오)**
+**❗ 오류 케이스 (대표)**
 
-> 아래 항목은 “정책상 반드시 실패해야 하는 경우”를 정리한 것입니다.
-> (에러코드/응답 포맷은 프로젝트 공통 규격에 맞춰 통일합니다.)
+> 에러 응답 포맷은 프로젝트 공통 규격을 따릅니다.
 
-- **401 Unauthorized**: JWT가 없거나 유효하지 않은 경우
-- **400 Bad Request**: multipart 요청 형식이 올바르지 않은 경우
-- **409 Conflict 또는 400 정책 오류**: 이미지가 3장을 초과한 경우 (예: `IMAGE_UPLOAD_EXCEED`)
+| HTTP | ErrorCode                 | 조건                                   |
+| ---- | ------------------------- | -------------------------------------- |
+| 401  | UNAUTHORIZED              | JWT 없음 / 만료 / 위조                 |
+| 400  | INVALID_MULTIPART_REQUEST | multipart 형식 오류 / images 파트 누락 |
+| 400  | INVALID_IMAGE_COUNT       | images가 빈 배열(0장 업로드)           |
+| 400  | IMAGE_UPLOAD_EXCEED       | 이미지 3장 초과                        |
+| 400  | IMAGE_UPLOAD_FAILED       | 이미지 변환, 리사이즈, S3 업로드 실패  |
+| 415  | UNSUPPORTED_IMAGE_TYPE    | 허용되지 않은 MIME 타입                |
+| 413  | IMAGE_FILE_TOO_LARGE      | 파일 크기/요청 총합 크기 제한 초과     |
 
 
 
-## 2. 모임 생성
+## 2. 모임 생성 
 
 ### **POST /api/v2/groups/create**
 
@@ -149,11 +174,16 @@ images: [file1, file2]
 | Authorization | Bearer {JWT}     |
 | Content-Type  | application/json |
 
-**Body – CreateGroupV2Request (Example)**
+------
+
+**📥 Body – CreateGroupV2Request (Example)**
+
+> ⚠️ 반드시 **사전 업로드 응답의 `images[].imageKey`를 전역 변수로 저장**한 뒤, 아래 `images` 배열을 구성합니다.
+>  ⚠️ `images: []` 를 “빈 배열”로 보내지 마세요. (이미지를 쓰지 않을 거면 **필드를 생략**하거나 `null` 로 처리)
 
 ```json
 {
-  "title": "강남에서 하는 자바 스터디 - PNG/JPG 테스트",
+  "title": "강남에서 하는 자바 스터디",
   "location": "서울 강남구",
   "joinPolicy": "FREE",
   "locationDetail": "강남역 2번 출구 근처 카페",
@@ -164,15 +194,15 @@ images: [file1, file2]
     "백엔드",
     "스터디"
   ],
-  "description": "PNG/JPG 업로드 후 imageKey를 이용해서 모임을 생성하는 테스트입니다.",
+  "description": "사전 업로드 imageKey를 사용하여 모임을 생성합니다.",
   "maxParticipants": 12,
   "images": [
     {
-      "sortOrder": 1,
+      "sortOrder": 0,
       "imageKey": "{{img0_key}}"
     },
     {
-      "sortOrder": 2,
+      "sortOrder": 1,
       "imageKey": "{{img1_key}}"
     }
   ]
@@ -183,54 +213,62 @@ images: [file1, file2]
 
 **✅ 요청 필드 설명**
 
-| 필드            | 타입                        | 필수 | 설명                                 |
-| --------------- | --------------------------- | ---- | ------------------------------------ |
-| title           | String                      | O    | 모임 제목 (1~50자)                   |
-| location        | String                      | O    | 모임 위치(필수)                      |
-| joinPolicy      | String                      | O    | 모임 정책                            |
-| locationDetail  | String                      | X    | 상세 위치                            |
-| startTime       | LocalDateTime               | O    | 시작 시간(현재 이후)                 |
-| endTime         | LocalDateTime               | X    | 종료 시간(현재 이후, startTime 이후) |
-| tags            | String[]                    | X    | 태그(최대 10개, 중복 불가)           |
-| description     | String                      | O    | 모임 설명(1~300자)                   |
-| maxParticipants | Integer                     | O    | 최대 인원(2~12)                      |
-| images          | CreateGroupImageV2Request[] | X    | 사전 업로드 이미지 목록(최대 3장)    |
+| 필드            | 타입                        | 필수 | 설명                               |
+| --------------- | --------------------------- | ---- | ---------------------------------- |
+| title           | String                      | O    | 모임 제목 (1~50자, 공백 불가)      |
+| location        | String                      | O    | 모임 위치                          |
+| joinPolicy      | String                      | O    | 모임 참여 정책                     |
+| locationDetail  | String                      | X    | 상세 위치                          |
+| startTime       | LocalDateTime               | O    | 시작 시간(현재 이후)               |
+| endTime         | LocalDateTime               | X    | 종료 시간(startTime 이후)          |
+| tags            | String[]                    | X    | 태그(최대 10개, 중복 불가)         |
+| description     | String                      | O    | 모임 설명 (1~300자)                |
+| maxParticipants | Integer                     | O    | 최대 인원 (2~12)                   |
+| images          | CreateGroupImageV2Request[] | X    | 사전 업로드 이미지 목록 (최대 3장) |
 
-**CreateGroupImageV2Request**
+------
 
-| 필드      | 타입    | 필수 | 설명                                                        |
-| --------- | ------- | ---- | ----------------------------------------------------------- |
-| imageKey  | String  | O    | 사전 업로드로 발급된 imageKey                               |
-| sortOrder | Integer | X    | 이미지 순서(0 이상). 없으면 서버가 요청 순서대로 0부터 부여 |
+**📌 CreateGroupImageV2Request**
+
+| 필드      | 타입    | 필수 | 설명                                         |
+| --------- | ------- | ---- | -------------------------------------------- |
+| imageKey  | String  | O    | 사전 업로드로 발급된 imageKey                |
+| sortOrder | Integer | X    | 이미지 순서(0 이상). 없으면 서버가 자동 부여 |
 
 ------
 
 **🧾 이미지 등록 정책 (생성 시)**
 
-- `images`는 **선택**입니다. (없어도 모임 생성 가능)
-- 이미지가 있다면 최대 **3장**까지 가능
-- 각 이미지 항목은 반드시 `imageKey`가 필요
-- `sortOrder`는 선택이며,
-  - 값이 오면 해당 값을 사용
-  - 없으면 서버가 요청 순서대로 **0,1,2… 자동 부여**
-- `imageKey`는 사전 업로드에서 발급된 값이어야 하며,
-  - **업로더(uploaderId)가 요청자와 동일**해야 함
-  - 생성 과정에서 **consume(1회 사용 후 삭제)** 됨
+- `images`는 **선택 항목**입니다.
+  - 생략 또는 `null` → 이미지 없음
+  - `images = []` → **허용하지 않음(오류)**
+    - “이미지 없음”은 **필드 생략 또는 null**로 통일합니다.
+- 이미지가 있다면 **최대 3장**까지 가능합니다.
+- 각 이미지 항목에는 반드시 `imageKey`가 필요합니다.
+- `sortOrder` 정책
+  - 모든 항목의 `sortOrder`가 없으면 → 요청 배열 순서대로 `0, 1, 2 …` 자동 부여
+  - 하나라도 `sortOrder`가 존재하면 → `sortOrder` 오름차순으로 최종 정렬
+  - 요청 내 `sortOrder` 중복은 허용되지 않습니다.
+- `imageKey`는 반드시
+  - 사전 업로드(pre-upload) API에서 발급된 값이어야 하며
+  - 업로더(uploaderId)와 요청자가 동일해야 하고
+  - 생성 과정에서 **1회 사용 후 즉시 consume** 됩니다.
+- `imageKey`는 **요청 내 중복 불가**입니다.
 
 ------
 
 **🧾 태그 정책 (생성 시)**
 
-- `tags`는 선택입니다.
-- 전달된 태그는 “찾거나 없으면 생성(findOrCreate)”되어 모임에 연결됩니다.
-- 정책상 문서에서 강제해야 하는 기준(추천):
+- `tags`는 선택 항목입니다.
+- 전달된 태그는 서버에서 **findOrCreate 방식**으로 처리됩니다.
+- 정책
   - 최대 10개
-  - 중복 금지
-  - 공백 문자열 제외 및 trim 처리
+  - 중복 불가
+  - 공백/빈 문자열 제거 후 처리
 
 ------
 
-### **📤 Response (201 Created)**
+### 📤 Response (201 Created)
 
 ```json
 {
@@ -238,20 +276,21 @@ images: [file1, file2]
   "success": true,
   "data": {
     "id": 2,
-    "title": "A,B 이미지 모임",
+    "title": "강남에서 하는 자바 스터디",
     "joinPolicy": "FREE",
     "status": "RECRUITING",
     "address": {
       "location": "서울 강남구",
-      "locationDetail": "어딘가"
+      "locationDetail": "강남역 2번 출구 근처 카페"
     },
     "startTime": "2026-12-10T19:00:00",
     "endTime": "2026-12-10T21:00:00",
     "tags": [
-      "스터디",
-      "자바"
+      "자바",
+      "백엔드",
+      "스터디"
     ],
-    "description": "A 대표, B 보조",
+    "description": "사전 업로드 imageKey를 사용하여 모임을 생성합니다.",
     "participantCount": 1,
     "maxParticipants": 12,
     "createdBy": {
@@ -293,29 +332,6 @@ images: [file1, file2]
             "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223170731_0_1624e5ec-843d-477d-afb0-9bea75a4f9d3_100x100.webp"
           }
         ]
-      },
-      {
-        "groupImageId": 6,
-        "imageKey": "61ea9088-596d-415e-9ba4-8f0a3bf69e3f",
-        "sortOrder": 1,
-        "variants": [
-          {
-            "variantId": 11,
-            "type": "CARD_440_240",
-            "width": 440,
-            "height": 240,
-            "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223170731_1_61ea9088-596d-415e-9ba4-8f0a3bf69e3f_440x240.webp"
-          },
-          {
-            "variantId": 12,
-            "type": "THUMBNAIL_100_100",
-            "width": 100,
-            "height": 100,
-            "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223170731_1_61ea9088-596d-415e-9ba4-8f0a3bf69e3f_100x100.webp"
-          }
-        ]
       }
     ]
   }
@@ -324,72 +340,62 @@ images: [file1, file2]
 
 ------
 
-**📌 Response 모델 요약**
-
-- 생성 성공 시 모임은 기본적으로 `status = RECRUITING`
-- `participantCount`는 생성자(HOST) 1명 포함
-- `myMembership`는 항상 HOST/ATTEND로 내려감
-- `images`는 등록한 이미지가 있으면 variants 포함으로 반환됨
-
-------
-
 **🧾 특징 및 주의사항**
 
 1. **생성 쿨다운 정책**
 
-- 같은 사용자는 연속으로 모임을 만들 수 없습니다.
+- 같은 사용자는 연속으로 모임을 생성할 수 없습니다.
 - 쿨다운 중 재시도하면 오류가 발생합니다.
-- **모임 생성 트랜잭션이 실패(롤백)되면 쿨다운도 해제**됩니다.
-
-1. **이미지 pre-upload는 생성 시 consume됩니다**
-
-- 같은 `imageKey`는 재사용 불가합니다.
-- 이미 사용된 key거나 만료된 key는 등록할 수 없습니다.
+- 생성 트랜잭션이 실패(롤백)되면 쿨다운도 적용되지 않습니다.
 
 1. **호스트 자동 참여**
 
-- 모임 생성자는 자동으로 `GroupUser(HOST, ATTEND)`로 생성됩니다.
+- 모임 생성자는 자동으로 `HOST + ATTEND` 상태로 참여합니다.
+
+1. **이미지 pre-upload key는 생성 시 consume**
+
+- 사용된 `imageKey`는 즉시 삭제되며 재사용할 수 없습니다.
 
 ------
 
-**❗ 오류 케이스 (대표 시나리오)**
+**❗ 오류 케이스 (대표)**
 
-- **401 Unauthorized**: 인증 실패
+| HTTP | ErrorCode                              | 조건                            |
+| ---- | -------------------------------------- | ------------------------------- |
+| 401  | UNAUTHORIZED                           | 인증 실패                       |
+| 400  | VALIDATION_FAILED                      | 필드 유효성 검증 실패           |
+| 404  | USER_NOT_FOUND                         | 생성자(호스트) 조회 실패        |
+| 409  | GROUP_CREATE_COOLDOWN                  | 생성 쿨다운 활성화              |
+| 400  | IMAGE_KEY_NOT_FOUND                    | pre-upload key 만료/이미 사용됨 |
+| 403  | IMAGE_KEY_UPLOADER_MISMATCH            | 업로더와 요청자 불일치          |
+| 400  | IMAGE_UPLOAD_EXCEED                    | 이미지 3장 초과                 |
+| 400  | DUPLICATED_IMAGE_SORT_ORDER_IN_REQUEST | sortOrder 중복                  |
+| 400  | DUPLICATED_IMAGE_KEY_IN_REQUEST        | imageKey 중복                   |
+| 400  | INVALID_GROUP_IMAGE_ITEM               | images 항목 구조 오류           |
+| 400  | INVALID_GROUP_IMAGE_KEY                | imageKey null/blank             |
+| 400  | INVALID_GROUP_IMAGE_EMPTY_LIST         | images가 빈 배열로 전달됨       |
 
-- **400 Bad Request**: 유효성 검증 실패 (예: title 공백, maxParticipants 범위 초과 등)
-
-- **404 Not Found**: 사용자(호스트) 조회 실패
-
-- **409 Conflict**: 생성 쿨다운 활성화
-
-- **409/400 정책 오류**:
-
-  - pre-upload 이미지 키를 찾을 수 없음(만료/이미 사용됨 포함)
-  - 업로더 불일치(다른 사람이 올린 imageKey 사용)
-  - 이미지 3장 초과
-
-  
-
-## 3. 모임 상세 조회
+## 3. 모임 상세 조회 
 
 ### **GET /api/v2/groups/{groupId}**
 
 특정 모임의 **상세 정보**를 조회하는 API입니다. <br />
- 비로그인 사용자도 조회할 수 있으며, 로그인 여부/조회자 권한(호스트 여부)에 따라 응답의 일부 정책이 달라집니다.
+ 비로그인 사용자도 조회할 수 있으며, 로그인 여부 및 조회자의 역할(HOST 여부)에 따라 **응답에 포함되는 정보 범위가 달라집니다.**
 
+- **비로그인 사용자**: 모임 기본 정보 + 이미지 + 태그 + 참여자 요약 정보 조회 가능
 - **로그인 사용자**: `myMembership`(내 참여 정보) 제공
-- **호스트(HOST)**: `joinedMembers`에 **모든 멤버(ATTEND, LEFT, KICKED, BANNED)** 노출
-- **호스트가 아닌 사용자/비로그인**: `joinedMembers`에 **ATTEND 상태만** 노출
+- **호스트(HOST)**: `joinedMembers`에 **모든 멤버 상태** 노출
+- **호스트가 아닌 사용자**: `joinedMembers`에 **ATTEND 상태만** 노출
 
 ------
 
-### **📥 Request**
+### 📥 Request
 
 ### **GET /api/v2/groups/{groupId}**
 
 **Headers (선택)**
 
-> 비로그인 조회도 가능하므로 Authorization은 선택입니다.
+> 비로그인 조회가 가능하므로 Authorization 헤더는 선택입니다.
 
 | 이름          | 값           | 필수 |
 | ------------- | ------------ | ---- |
@@ -401,16 +407,21 @@ images: [file1, file2]
 | ------- | ---- | ---- | -------------- |
 | groupId | Long | O    | 조회할 모임 ID |
 
-**Example Request**
+------
+
+**📥 Example Request**
 
 ```json
 GET /api/v2/groups/10
-Authorization: Bearer {JWT}   // 로그인 시에만
+Authorization: Bearer {JWT}   // 로그인한 경우에만 전달
 ```
 
 ------
 
-### **📤 Response (200 OK)**
+### **📤 Response (200 OK) **
+
+> ⚠️ 응답의 `images`는 **항상 `sortOrder` 오름차순**으로 정렬되며, `sortOrder=0`이 대표 이미지입니다.
+>  ⚠️ 비로그인인 경우 `myMembership`는 **반드시 null** 입니다.
 
 ```json
 {
@@ -450,35 +461,9 @@ Authorization: Bearer {JWT}   // 로그인 시에만
             "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223172948_0_12a420df-708e-43d3-8689-8b92b5b99419_100x100.webp"
           }
         ]
-      },
-      {
-        "groupImageId": 2,
-        "imageKey": "bc663675-9986-4a67-8dc6-8fa69e730ef3",
-        "sortOrder": 1,
-        "variants": [
-          {
-            "variantId": 3,
-            "type": "CARD_440_240",
-            "width": 440,
-            "height": 240,
-            "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223172949_1_bc663675-9986-4a67-8dc6-8fa69e730ef3_440x240.webp"
-          },
-          {
-            "variantId": 4,
-            "type": "THUMBNAIL_100_100",
-            "width": 100,
-            "height": 100,
-            "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251223172949_1_bc663675-9986-4a67-8dc6-8fa69e730ef3_100x100.webp"
-          }
-        ]
       }
     ],
-    "tags": [
-      "참여취소테스트",
-      "자바"
-    ],
+    "tags": ["참여취소테스트", "자바"],
     "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
     "participantCount": 3,
     "maxParticipants": 5,
@@ -507,26 +492,6 @@ Authorization: Bearer {JWT}   // 로그인 시에만
         "profileImage": null,
         "joinedAt": "2025-12-23T17:29:52.255956",
         "leftAt": null
-      },
-      {
-        "userId": 103,
-        "groupUserId": 2,
-        "role": "MEMBER",
-        "status": "ATTEND",
-        "nickName": "CancelMember1",
-        "profileImage": null,
-        "joinedAt": "2025-12-23T17:30:07.159424",
-        "leftAt": null
-      },
-      {
-        "userId": 104,
-        "groupUserId": 3,
-        "role": "MEMBER",
-        "status": "ATTEND",
-        "nickName": "CancelMember2",
-        "profileImage": null,
-        "joinedAt": "2025-12-23T17:30:09.180863",
-        "leftAt": null
       }
     ]
   }
@@ -537,81 +502,84 @@ Authorization: Bearer {JWT}   // 로그인 시에만
 
 **✅ 응답 필드 설명 (핵심)**
 
-| 필드             | 타입             | 설명                                                 |
-| ---------------- | ---------------- | ---------------------------------------------------- |
-| id               | Long             | 모임 ID                                              |
-| title            | String           | 모임 제목                                            |
-| joinPolicy       | String           | 모임 정책                                            |
-| status           | GroupV2Status    | 모임 상태(RECRUITING/FULL/CLOSED/CANCELLED/FINISHED) |
-| address          | Address          | 위치 정보(location, locationDetail)                  |
-| startTime        | LocalDateTime    | 시작 시간                                            |
-| endTime          | LocalDateTime    | 종료 시간(없을 수 있음)                              |
-| images           | GroupImageItem[] | 이미지 목록(variants 포함)                           |
-| tags             | String[]         | 태그 이름 목록                                       |
-| description      | String           | 설명                                                 |
-| participantCount | long             | 현재 참가자 수(ATTEND만 카운트)                      |
-| maxParticipants  | int              | 최대 인원                                            |
-| createdBy        | CreatedBy        | 호스트 정보                                          |
-| createdAt        | LocalDateTime    | 생성 시각                                            |
-| updatedAt        | LocalDateTime    | 수정 시각                                            |
-| myMembership     | MyMembership     | 내 참여 정보(로그인 시에만 의미 있음)                |
-| joinedMembers    | JoinedMember[]   | 참여자 목록(정책에 따라 노출 범위 다름)              |
+| 필드             | 타입             | 설명                       |
+| ---------------- | ---------------- | -------------------------- |
+| id               | Long             | 모임 ID                    |
+| title            | String           | 모임 제목                  |
+| joinPolicy       | String           | 모임 참여 정책             |
+| status           | GroupV2Status    | 모임 상태                  |
+| address          | Address          | 위치 정보                  |
+| startTime        | LocalDateTime    | 시작 시간                  |
+| endTime          | LocalDateTime    | 종료 시간                  |
+| images           | GroupImageItem[] | 이미지 목록(variants 포함) |
+| tags             | String[]         | 태그 목록                  |
+| description      | String           | 모임 설명                  |
+| participantCount | long             | 현재 ATTEND 인원 수        |
+| maxParticipants  | int              | 최대 인원                  |
+| createdBy        | CreatedBy        | 호스트 정보                |
+| createdAt        | LocalDateTime    | 생성 시각                  |
+| updatedAt        | LocalDateTime    | 수정 시각                  |
+| myMembership     | MyMembership     | 내 참여 정보(로그인 시)    |
+| joinedMembers    | JoinedMember[]   | 참여자 목록(권한별 노출)   |
 
 ------
 
 **🧾 정책 및 주의사항 (필독)**
 
-**1) 로그인 여부에 따른 `myMembership` 정책**
+**1) myMembership 노출 정책**
 
-- **비로그인**이면 `myMembership`는 **null**로 내려갑니다.
-- **로그인**이면 내 참여 정보를 내려줍니다. <br />
-   (내가 해당 모임에 참여한 적이 없으면 내부적으로는 값이 비어있을 수 있으며, 문서에서는 “미참여 상태 표현”을 프론트와 합의하는 것을 권장합니다.)
+- **비로그인**: `myMembership = null`
+- **로그인**
+  - 참여 이력이 있으면 해당 멤버십 정보 반환
+  - 참여 이력이 없으면 `null`
 
-**2) 참여자 목록(`joinedMembers`) 노출 정책**
+**2) joinedMembers 노출 정책**
 
-이 API는 “누가 참여 중인지”를 보여주지만, **호스트 여부에 따라 개인정보/운영정보 노출 범위를 제한**합니다.
+- **HOST가 조회한 경우**
+  - 모든 멤버 노출: `ATTEND`, `LEFT`, `KICKED`, `BANNED`
+  - `status`, `leftAt` 포함
+- **HOST가 아닌 사용자 / 비로그인**
+  - `ATTEND` 상태 멤버만 노출
+  - 이미 나간 사용자 정보는 노출되지 않음
 
-- **호스트(HOST)가 조회하면**
-  - 모든 멤버를 보여줍니다: `ATTEND`, `LEFT`, `KICKED`, `BANNED` 포함
-  - `status`, `leftAt` 같은 운영 정보도 확인 가능합니다.
-- **호스트가 아닌 일반 사용자 또는 비로그인이 조회하면**
-  - `ATTEND` 상태만 보여줍니다.
-  - 즉, 이미 나간 사람(LEFT)이나 강퇴/차단(KICKED/BANNED)은 목록에서 노출되지 않습니다.
+**3) participantCount 계산 기준**
 
-**3) 참가자 수(`participantCount`)는 ATTEND만 카운트**
+- `participantCount`는 **ATTEND 상태만** 집계합니다.
 
-- `participantCount`는 “현재 참여 중인 사람 수”이므로 `ATTEND`만 집계합니다.
+**4) 이미지 노출 정책**
 
-**4) 이미지 응답은 variants 포함**
-
-- 모임 상세는 `GroupImageItem` 단위로 내려가며, 각 이미지에는 다음 변형이 포함됩니다.
-  - CARD_440_240 (WEBP)
-  - THUMBNAIL_100_100 (WEBP)
-- 노출 순서는 `sortOrder` 오름차순(0번이 대표) 기준으로 해석합니다.
+- 상세 조회에서는 모든 이미지에 대해 `variants` 정보를 포함합니다.
+- 정렬 기준은 `sortOrder` 오름차순이며, `0번 이미지가 대표`입니다.
+- 이미지가 없는 경우 `images: []` 로 응답됩니다.
 
 ------
 
-**❗ 오류 케이스**
+**❗ 오류 케이스 (대표)**
 
-- **404 Not Found**: 존재하지 않는 groupId
+| HTTP | ErrorCode       | 조건                             |
+| ---- | --------------- | -------------------------------- |
+| 404  | GROUP_NOT_FOUND | 존재하지 않는 groupId            |
+| 401  | UNAUTHORIZED    | 토큰 형식은 있으나 유효하지 않음 |
 
-- **401 Unauthorized**: (선택) 인증 토큰이 잘못된 경우
+> ⚠️ 토큰이 **없는 경우**는 비로그인 조회로 처리하며 오류가 아닙니다.
+>  ⚠️ 토큰이 **존재하지만 유효하지 않은 경우**만 401을 반환합니다.
 
-  > 이 API는 비로그인도 가능하므로, “토큰이 없으면 그냥 비로그인 처리” / “토큰이 틀리면 401” 중 무엇을 채택했는지 공통 정책에 맞춥니다.
 
-## 4. 모임 목록 조회/검색
+
+##  4. 모임 목록 조회/검색
 
 ### **GET /api/v2/groups**
 
 사용자에게 노출되는 **모임 목록을 조회**하는 API입니다. <br />
- 키워드 검색(제목/위치/설명 등)과 커서 기반 페이징을 지원하며, `filter / includeStatuses / excludeStatuses` 조합으로 **노출할 상태 범위**를 제어할 수 있습니다.
+ 키워드 검색과 커서 기반 페이징을 지원하며,
+ `filter / includeStatuses / excludeStatuses` 조합으로 **노출할 모임 상태 범위**를 제어할 수 있습니다.
 
-또한 목록 응답에는 프론트가 별도 계산하지 않도록,
+목록 응답에는 프론트엔드에서 별도 계산이 필요 없도록,
 
-- `remainingSeats`(남은 자리)
-- `joinable`(참여 버튼 활성화 여부)
+- `remainingSeats` (남은 자리 수)
+- `joinable` (참여 가능 여부)
 
-를 서버가 함께 내려줍니다.
+를 서버에서 함께 계산하여 내려줍니다.
 
 ------
 
@@ -621,61 +589,63 @@ Authorization: Bearer {JWT}   // 로그인 시에만
 
 **Headers**
 
-| 이름         | 값               | 필수 |
-| ------------ | ---------------- | ---- |
-| Content-Type | application/json | X    |
+| 이름          | 값           | 필수 |
+| ------------- | ------------ | ---- |
+| Authorization | Bearer {JWT} | X    |
 
-> 목록 조회는 인증 없이도 가능하도록 설계되어 있습니다. (필요 시 Authorization을 선택으로 둘 수 있어요)
-
-**Query Parameters**
-
-| 이름            | 타입            | 필수 | 기본값 | 설명                                                      |
-| --------------- | --------------- | ---- | ------ | --------------------------------------------------------- |
-| keyword         | String          | X    | -      | 검색 키워드(제목/위치/상세위치/설명 포함 검색)            |
-| cursor          | Long            | X    | -      | 커서 페이징 기준(groupId). 값이 있으면 `id < cursor` 조건 |
-| size            | int             | X    | 20     | 페이지 크기(1~50 권장, 서버에서 최대 50으로 제한)         |
-| filter          | GroupListFilter | X    | ACTIVE | 상태 필터 프리셋(ACTIVE / ARCHIVED / ALL)                 |
-| includeStatuses | GroupV2Status[] | X    | -      | 포함할 상태 목록(명시 시 filter 기본 포함값 무시)         |
-| excludeStatuses | GroupV2Status[] | X    | -      | 제외할 상태 목록                                          |
+> 목록 조회는 **비로그인도 가능**합니다.
+>  토큰이 없으면 비로그인 사용자로 처리합니다.
 
 ------
 
-**✅ 상태 필터 동작 규칙(중요)**
+**📥 Query Parameters**
 
-이 API는 “필터 프리셋 + 직접 상태 지정”이 섞일 수 있어서, 문서에서 규칙을 명확히 해야 합니다.
+| 이름            | 타입            | 필수 | 기본값 | 설명                                 |
+| --------------- | --------------- | ---- | ------ | ------------------------------------ |
+| keyword         | String          | X    | -      | 검색 키워드(제목/위치/상세위치/설명) |
+| cursor          | Long            | X    | -      | 커서 기준 ID (`id < cursor`)         |
+| size            | int             | X    | 20     | 페이지 크기(최대 50)                 |
+| filter          | GroupListFilter | X    | ACTIVE | 상태 필터 프리셋                     |
+| includeStatuses | GroupV2Status[] | X    | -      | 포함할 상태 목록                     |
+| excludeStatuses | GroupV2Status[] | X    | -      | 제외할 상태 목록                     |
+
+------
+
+**🧾 상태 필터 동작 규칙 (중요)**
 
 **1) filter 기본값**
 
-- `filter`가 없으면 기본은 `ACTIVE`
+- `filter`가 없으면 기본값은 `ACTIVE`
 
 **2) filter 프리셋 의미**
 
-- `ACTIVE`: 기본 노출(진행중/모집중 성격)
+- `ACTIVE`
   - 기본 포함 상태: `RECRUITING`, `FULL`, `CLOSED`
-- `ARCHIVED`: 아카이브(종료/취소)
+- `ARCHIVED`
   - 기본 포함 상태: `CANCELLED`, `FINISHED`
-- `ALL`: 전체
-  - 포함 조건을 적용하지 않음(= 전체 조회 의미)
+- `ALL`
+  - 상태 제한 없이 전체 조회
 
-**3) includeStatuses가 오면 include가 최우선**
+**3) includeStatuses 우선 규칙**
 
-- includeStatuses가 **비어있지 않게** 들어오면:
-  - filter의 include는 무시하고 includeStatuses만 사용합니다.
-  - 이때 혼선을 줄이기 위해 exclude는 기본적으로 초기화(비움) 후, excludeStatuses가 들어오면 그 값만 적용됩니다.
+- `includeStatuses`가 **비어있지 않게 전달되면**
+  - filter의 기본 포함 상태는 무시됩니다.
+  - includeStatuses에 명시된 상태만 포함됩니다.
 
-**4) excludeStatuses가 오면 해당 상태는 제외**
+**4) excludeStatuses 적용 규칙**
 
-- excludeStatuses가 있으면 해당 상태는 결과에서 제외합니다.
+- `excludeStatuses`에 포함된 상태는 최종 결과에서 제외됩니다.
 
-**5) include와 exclude가 충돌하면 exclude 우선**
+**5) 충돌 시 우선순위**
 
-- includeStatuses에 들어있어도 excludeStatuses에 있으면 최종 결과에서 제외됩니다.
+- `includeStatuses`와 `excludeStatuses`가 충돌하면
+   → **excludeStatuses가 우선 적용**됩니다.
 
 ------
 
-**🔎 검색 범위(keyword)**
+**🔎 검색 범위 (keyword)**
 
-keyword가 있을 경우 아래 필드에 대해 부분검색(대소문자 무시)합니다.
+`keyword`가 전달되면 다음 필드에 대해 **부분 검색(대소문자 무시)** 을 수행합니다.
 
 - title
 - address.location
@@ -684,54 +654,28 @@ keyword가 있을 경우 아래 필드에 대해 부분검색(대소문자 무�
 
 ------
 
-**📌 페이징 방식(cursor)**
+**📌 페이징 방식 (cursor)**
 
-- 기본 정렬: `groupId desc` (최신 생성 모임 먼저)
-- cursor가 주어지면: `groupId < cursor` 조건으로 다음 페이지 조회
-- 응답의 `nextCursor`는 “다음 요청에 넣을 cursor”이며, 더 이상 데이터가 없으면 null 입니다.
+- 기본 정렬: `groupId desc`
+- cursor가 있으면: `groupId < cursor`
+- 응답의 `nextCursor`는 다음 요청에 사용할 cursor 값입니다.
+- 더 이상 데이터가 없으면 `nextCursor = null`
 
 ------
 
-### **Example Request**
-
-**1) 기본 목록(ACTIVE, 20개)**
+**📥 Example Request**
 
 ```json
 GET /api/v2/groups
-```
-
-**2) 키워드 검색 + 페이지 사이즈 10**
-
-```json
 GET /api/v2/groups?keyword=강남&size=10
-```
-
-**3) 커서 기반 다음 페이지**
-
-```json
-GET /api/v2/groups?cursor=120&size=20
-```
-
-**4) 아카이브 탭(취소/종료)**
-
-```json
 GET /api/v2/groups?filter=ARCHIVED
-```
-
-**5) 상태 직접 지정(예: RECRUITING만)**
-
-```json
 GET /api/v2/groups?includeStatuses=RECRUITING
+GET /api/v2/groups?cursor=120&size=20
 ```
 
 ------
 
-### **📤 Response (200 OK)**
-
-**모임 목록 첫 페이지(`GET http://localhost:8080/api/v2/groups?size=5`)**
-
-- 기본 필터: filter=ACTIVE
-- keyword 없음
+### 📤 Response (200 OK)
 
 ```json
 {
@@ -749,14 +693,10 @@ GET /api/v2/groups?includeStatuses=RECRUITING
         "startTime": "2026-12-20T19:00:00",
         "endTime": "2026-12-20T21:00:00",
         "images": [
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142732_0_9b5dad8f-70b1-46e6-9f4f-43fc936e4221_440x240.webp",
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142732_1_500b75f0-ffaf-477a-8d6a-fb6810a71f3c_440x240.webp"
+          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/sample_440x240.webp"
         ],
-        "tags": [
-          "참여취소테스트",
-          "자바"
-        ],
-        "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
+        "tags": ["자바", "스터디"],
+        "description": "참여 취소 테스트용 모임입니다.",
         "participantCount": 1,
         "maxParticipants": 5,
         "remainingSeats": 4,
@@ -768,236 +708,77 @@ GET /api/v2/groups?includeStatuses=RECRUITING
         },
         "createdAt": "2025-12-22T14:27:50.696442",
         "updatedAt": "2025-12-22T14:27:50.696442"
-      },
-      {
-        "id": 5,
-        "title": "참여 취소 테스트용 자바 스터디",
-        "joinPolicy": "FREE",
-			 "status": "RECRUITING",
-        "location": "서울 서초구",
-        "locationDetail": "교대역 1번 출구 근처 카페",
-        "startTime": "2026-12-20T19:00:00",
-        "endTime": "2026-12-20T21:00:00",
-        "images": [
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142721_0_a00d42f0-5358-4f0c-9f45-018c0951ec25_440x240.webp",
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142721_1_3335cd89-2665-4d9d-8dcb-ae4e6a1c5384_440x240.webp"
-        ],
-        "tags": [
-          "참여취소테스트",
-          "자바"
-        ],
-        "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
-        "participantCount": 1,
-        "maxParticipants": 5,
-        "remainingSeats": 4,
-        "joinable": true,
-        "createdBy": {
-          "userId": 102,
-          "nickName": "HostTwo",
-          "profileImage": null
-        },
-        "createdAt": "2025-12-22T14:27:30.163353",
-        "updatedAt": "2025-12-22T14:27:30.163353"
-      },
-      {
-        "id": 4,
-        "title": "참여 취소 테스트용 자바 스터디",
-        "status": "RECRUITING",
-        "joinPolicy": "FREE",
-        "location": "서울 서초구",
-        "locationDetail": "교대역 1번 출구 근처 카페",
-        "startTime": "2026-12-20T19:00:00",
-        "endTime": "2026-12-20T21:00:00",
-        "images": [
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142658_0_7d48e046-44e2-4592-82a4-0f5c80bd91ad_440x240.webp",
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142658_1_4fc0bc1b-7e52-4a22-9057-b599c92fb51a_440x240.webp"
-        ],
-        "tags": [
-          "참여취소테스트",
-          "자바"
-        ],
-        "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
-        "participantCount": 1,
-        "maxParticipants": 5,
-        "remainingSeats": 4,
-        "joinable": true,
-        "createdBy": {
-          "userId": 102,
-          "nickName": "HostTwo",
-          "profileImage": null
-        },
-        "createdAt": "2025-12-22T14:27:18.301596",
-        "updatedAt": "2025-12-22T14:27:18.301596"
-      },
-      {
-        "id": 3,
-        "title": "참여 취소 테스트용 자바 스터디",
-        "status": "RECRUITING",
-        "joinPolicy": "FREE",
-        "location": "서울 서초구",
-        "locationDetail": "교대역 1번 출구 근처 카페",
-        "startTime": "2026-12-20T19:00:00",
-        "endTime": "2026-12-20T21:00:00",
-        "images": [
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142647_0_60349a07-0a41-47c4-a490-8c4b0094a182_440x240.webp",
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142647_1_a8ef687d-cb33-46bc-89bd-51651b5c5587_440x240.webp"
-        ],
-        "tags": [
-          "참여취소테스트",
-          "자바"
-        ],
-        "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
-        "participantCount": 1,
-        "maxParticipants": 5,
-        "remainingSeats": 4,
-        "joinable": true,
-        "createdBy": {
-          "userId": 102,
-          "nickName": "HostTwo",
-          "profileImage": null
-        },
-        "createdAt": "2025-12-22T14:26:53.04472",
-        "updatedAt": "2025-12-22T14:26:53.04472"
-      },
-      {
-        "id": 2,
-        "title": "참여 취소 테스트용 자바 스터디",
-        "joinPolicy": "FREE",
-        "status": "RECRUITING",
-        "location": "서울 서초구",
-        "locationDetail": "교대역 1번 출구 근처 카페",
-        "startTime": "2026-12-20T19:00:00",
-        "endTime": "2026-12-20T21:00:00",
-        "images": [],
-        "tags": [
-          "참여취소테스트",
-          "자바"
-        ],
-        "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
-        "participantCount": 1,
-        "maxParticipants": 5,
-        "remainingSeats": 4,
-        "joinable": true,
-        "createdBy": {
-          "userId": 102,
-          "nickName": "HostTwo",
-          "profileImage": null
-        },
-        "createdAt": "2025-12-22T14:26:43.250672",
-        "updatedAt": "2025-12-22T14:26:43.250672"
       }
     ],
-    "nextCursor": 2
-  }
-}
-```
-
-**모임 목록 두 페이지(`GET http://localhost:8080/api/v2/groups?size=5&cursor=2`)**
-
-```json
-{
-  "status": 200,
-  "success": true,
-  "data": {
-    "items": [
-      {
-        "id": 1,
-        "title": "참여 취소 테스트용 자바 스터디",
-        "status": "RECRUITING",
-        "joinPolicy": "FREE",
-        "location": "서울 서초구",
-        "locationDetail": "교대역 1번 출구 근처 카페",
-        "startTime": "2026-12-20T19:00:00",
-        "endTime": "2026-12-20T21:00:00",
-        "images": [
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142603_0_dac5d0a6-4a0e-4b57-972a-2485fc5d8587_440x240.webp",
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142605_1_9415f59d-eec3-44b2-8329-4d8808852f09_440x240.webp"
-        ],
-        "tags": [
-          "참여취소테스트",
-          "자바"
-        ],
-        "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
-        "participantCount": 2,
-        "maxParticipants": 5,
-        "remainingSeats": 3,
-        "joinable": true,
-        "createdBy": {
-          "userId": 102,
-          "nickName": "HostTwo",
-          "profileImage": null
-        },
-        "createdAt": "2025-12-22T14:26:07.391",
-        "updatedAt": "2025-12-22T14:26:07.391"
-      }
-    ],
-    "nextCursor": null
+    "nextCursor": 6
   }
 }
 ```
 
 ------
 
-### 🧩 GroupListItemV2Response 필드
+**🧩 GroupListItemV2Response 필드**
 
-| 필드             | 타입                | 설명                                               |
-| ---------------- | ------------------- | -------------------------------------------------- |
-| id               | Long                | 모임 ID                                            |
-| title            | String              | 제목                                               |
-| joinPolicy       | String              | 모임 정책                                          |
-| status           | GroupV2Status       | 상태(뱃지/표시용)                                  |
-| location         | String              | 위치                                               |
-| locationDetail   | String              | 상세 위치                                          |
-| startTime        | LocalDateTime       | 시작 시간                                          |
-| endTime          | LocalDateTime       | 종료 시간(없을 수 있음)                            |
-| images           | String[]            | 목록용 메인 이미지 URL들(CARD_440_240만, 최대 3개) |
-| tags             | String[]            | 태그 이름 목록                                     |
-| description      | String              | 설명                                               |
-| participantCount | int                 | 참가자 수(ATTEND만)                                |
-| maxParticipants  | int                 | 최대 인원                                          |
-| remainingSeats   | int                 | 남은 자리(서버 계산: `max - participant`)          |
-| joinable         | boolean             | 참여 버튼 활성화 여부(서버 계산)                   |
-| createdBy        | CreatedByV2Response | 작성자(호스트) 정보                                |
-| createdAt        | LocalDateTime       | 생성 시각                                          |
-| updatedAt        | LocalDateTime       | 수정 시각                                          |
-| nextCursor       | Long                | 다음 페이지 커서(없으면 null)                      |
-
-------
-
-### 📝 joinable 계산 규칙(정책)
-
-- `RECRUITING` 이면서 `remainingSeats > 0` → `joinable = true`
-- 그 외 상태(`FULL`, `CLOSED`, `CANCELLED`, `FINISHED`) → `joinable = false`
+| 필드             | 타입                | 설명                         |
+| ---------------- | ------------------- | ---------------------------- |
+| id               | Long                | 모임 ID                      |
+| title            | String              | 제목                         |
+| joinPolicy       | String              | 모임 정책                    |
+| status           | GroupV2Status       | 모임 상태                    |
+| location         | String              | 위치                         |
+| locationDetail   | String              | 상세 위치                    |
+| startTime        | LocalDateTime       | 시작 시간                    |
+| endTime          | LocalDateTime       | 종료 시간                    |
+| images           | String[]            | CARD_440_240 이미지 URL 목록 |
+| tags             | String[]            | 태그                         |
+| description      | String              | 설명                         |
+| participantCount | int                 | ATTEND 인원 수               |
+| maxParticipants  | int                 | 최대 인원                    |
+| remainingSeats   | int                 | 남은 자리 수                 |
+| joinable         | boolean             | 참여 가능 여부               |
+| createdBy        | CreatedByV2Response | 작성자 정보                  |
+| createdAt        | LocalDateTime       | 생성 시각                    |
+| updatedAt        | LocalDateTime       | 수정 시각                    |
 
 ------
 
-### 📝 이미지 노출 정책(목록)
+**📝 joinable 계산 규칙**
 
-- 목록에서는 variants 전체가 아니라 **CARD_440_240 URL만** 내려갑니다.
-- 모임별 최대 `3개`까지 내려갑니다.
-- 이미지가 없으면 `images: []` 로 내려갈 수 있습니다. 
-
-(상세에서는 기본 이미지 제공 정책이 있을 수 있으니, “목록에서 기본 이미지를 강제할지”는 UX 기준으로 별도 결정 가능합니다.)
+- `status == RECRUITING` **AND** `remainingSeats > 0` → `true`
+- 그 외(`FULL`, `CLOSED`, `CANCELLED`, `FINISHED`) → `false`
 
 ------
 
-### ❗ 오류 케이스
+**📝 이미지 노출 정책 (목록)**
 
-- 파라미터 타입 오류(예: size에 문자) → 400
-- size가 너무 큰 경우 → 서버에서 최대값으로 보정(혹은 400 처리) 중 정책에 맞춰 통일 권장
+- 목록 조회에서는 **CARD_440_240 이미지 URL만** 내려줍니다.
+- 모임당 최대 **3개**까지 내려갑니다.
+- 이미지가 없는 경우 `images: []` 로 응답됩니다.
+
+------
+
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode               | 조건                            |
+| ---- | ----------------------- | ------------------------------- |
+| 400  | INVALID_QUERY_PARAMETER | 파라미터 타입 오류              |
+| 400  | INVALID_PAGE_SIZE       | size 범위 초과                  |
+| 401  | UNAUTHORIZED            | 토큰이 존재하지만 유효하지 않음 |
+
+> 토큰이 **없는 경우**는 비로그인 조회로 정상 처리됩니다.
 
 ## 5. 내 모임 목록 조회 (내가 참여한 모임 / 내가 만든 모임)
 
 ### **GET /api/v2/groups/me**
 
 로그인한 사용자가 **내 모임 목록**을 조회하는 API입니다. <br />
- 여기서 “내 모임”은 상황에 따라 의미가 달라져서, `type` 파라미터로 탭(필터)을 구분합니다.  
+ `type` 파라미터를 통해 “현재 참여 / 지난 모임 / 내가 만든 모임” 탭을 구분합니다.
 
-- `current` : 내가 **참여중(기본 ATTEND)** 인 모임(진행/모집 중심)
-- `past` : 내가 참여했던 모임(종료/취소 중심)
-- `myPost` : 내가 **직접 만든 모임(호스트)** 목록
+- `current` : 현재 참여 중인 모임(기본)
+- `past` : 종료/취소된 모임
+- `myPost` : 내가 생성한 모임(호스트)
 
-또한 이 API는 “프론트 탭 의미가 흔들리지 않게” `type`에 따라 기본 `filter`가 자동으로 맞춰집니다.
+> 이 API는 **반드시 로그인 필요**합니다.
 
 ------
 
@@ -1011,125 +792,109 @@ GET /api/v2/groups?includeStatuses=RECRUITING
 | ------------- | ------------ | ---- |
 | Authorization | Bearer {JWT} | O    |
 
-**Query Parameters**
+------
 
-| 이름            | 타입                | 필수 | 기본값                    | 설명                                                 |
-| --------------- | ------------------- | ---- | ------------------------- | ---------------------------------------------------- |
-| type            | String              | X    | current                   | 탭 구분 (`current`, `past`, `myPost`)                |
-| cursor          | Long                | X    | -                         | 커서 페이징 기준(groupId). 값이 있으면 `id < cursor` |
-| size            | int                 | X    | 20                        | 페이지 크기(최대 50)                                 |
-| filter          | GroupListFilter     | X    | type에 따라 자동          | 상태 프리셋(ACTIVE/ARCHIVED/ALL)                     |
-| includeStatuses | GroupV2Status[]     | X    | -                         | 포함할 상태(명시 시 filter 기본 include 무시)        |
-| excludeStatuses | GroupV2Status[]     | X    | -                         | 제외할 상태                                          |
-| myStatuses      | GroupUserV2Status[] | X    | (current/past에서만 의미) | “내 멤버십 상태” 필터                                |
+**📥 Query Parameters**
+
+| 이름            | 타입                | 필수 | 기본값      | 설명                             |
+| --------------- | ------------------- | ---- | ----------- | -------------------------------- |
+| type            | String              | X    | current     | 탭 구분(current / past / myPost) |
+| cursor          | Long                | X    | -           | 커서 기준 ID (`id < cursor`)     |
+| size            | int                 | X    | 20          | 페이지 크기(최대 50)             |
+| filter          | GroupListFilter     | X    | type별 자동 | 상태 필터 프리셋                 |
+| includeStatuses | GroupV2Status[]     | X    | -           | 포함할 모임 상태                 |
+| excludeStatuses | GroupV2Status[]     | X    | -           | 제외할 모임 상태                 |
+| myStatuses      | GroupUserV2Status[] | X    | ATTEND      | 내 멤버십 상태 필터              |
 
 ------
 
-**✅ type(탭) 정책 (매우 중요)**
+**🧾 type(탭) 정책**
 
-**1) type 기본값**
+**1) 기본값**
 
-- type이 없으면 기본 `current`
+- `type`이 없으면 `current`
 
-**2) type 값 정의**
+**2) 허용 값**
 
-- `current` : 내가 “현재 참여중인 모임” 탭
-- `past` : 내가 “지난 모임(종료/취소)” 탭
-- `myPost` : 내가 “내가 만든 모임” 탭
+- `current` : 현재 참여 중인 모임
+- `past` : 종료/취소된 모임
+- `myPost` : 내가 생성한 모임(호스트)
 
-> type 값이 잘못되면 오류 처리합니다. (`current`, `past`, `myPost` 외 값 금지)
-
-------
-
-**✅ filter 기본값이 type에 따라 자동 결정됨**
-
-`filter`를 요청에서 보내지 않으면 서버가 type에 맞춰 자동으로 설정합니다.
-
-- type = `current` → filter = `ACTIVE`
-- type = `myPost` → filter = `ACTIVE`
-- type = `past` → filter = `ARCHIVED`
-
-즉, 프론트는 탭만 넘겨도 “기본 상태 범위”가 흔들리지 않습니다.
+> 그 외 값은 오류 처리합니다.
 
 ------
 
-**✅ myStatuses 정책 (내 멤버십 상태 필터)**
+**🧾 filter 기본값(type 연동)**
 
-`myStatuses`는 “내가 그 모임에서 어떤 상태인지”로 목록을 거르는 용도입니다.
+요청에 `filter`가 없으면 서버가 `type`에 따라 자동 설정합니다.
 
-- type이 `current` 또는 `past`일 때만 의미가 있습니다.
-- type이 `myPost`일 때는 “내가 만든 모임”이므로, myStatuses는 사실상 필요하지 않습니다(요청이 와도 무시/무의미).
-
-**기본값 규칙**
-
-- myStatuses가 없으면 기본은 `ATTEND` 입니다.
-  - `/me?type=current` 기본은 “내가 ATTEND인 모임”만 나옵니다.
-  - `/me?type=past` 도 기본은 ATTEND이지만, filter=ARCHIVED가 기본이라 “종료/취소된 모임 중 내가 ATTEND인 것”이 기본값이 됩니다.
-     (원하면 past 탭에서 `myStatuses=LEFT,KICKED` 등을 함께 써서 과거 이탈 내역도 볼 수 있게 확장 가능합니다.)
+| type    | 적용 filter |
+| ------- | ----------- |
+| current | ACTIVE      |
+| myPost  | ACTIVE      |
+| past    | ARCHIVED    |
 
 ------
 
-**✅ 상태 필터(include/exclude/filter) 동작 규칙**
+**🧾 myStatuses 정책**
 
-`GET /api/v2/groups`(전체 목록)과 동일한 규칙을 따릅니다.
+- `myStatuses`는 **내 멤버십 상태 기준 필터**입니다.
+- `current`, `past`에서만 의미가 있습니다.
+- `myPost`에서는 요청되어도 무시됩니다.
 
-- filter 기본 include 세트 존재(ACTIVE/ARCHIVED/ALL)
-- includeStatuses가 오면 include가 최우선
-- excludeStatuses가 오면 제외
+**기본 동작**
+
+- `myStatuses`가 없으면 기본값은 `ATTEND`
+
+**권장 동작(중요)**
+
+- `type=current`에서는 기본적으로 `myStatuses=ATTEND`만 의미가 자연스럽습니다.
+- `type=past`에서 `myStatuses=LEFT,KICKED,BANNED,REJECTED` 등으로 확장 조회가 가능합니다(프로젝트 정책에 맞게 허용 범위를 통일).
+
+------
+
+**🧾 상태 필터 동작 규칙**
+
+`GET /api/v2/groups`와 동일한 규칙을 따릅니다.
+
+- filter 기본 include 세트 존재
+- includeStatuses가 오면 include 우선
+- excludeStatuses는 최종 제외
 - include/exclude 충돌 시 exclude 우선
 
 ------
 
-**📌 페이징 방식(cursor)**
+**📌 페이징 방식 (cursor)** 
 
-- 정렬: `groupId desc`
-- cursor 있으면: `groupId < cursor`
+- 기본 정렬: `id desc`
+- cursor가 있으면: `id < cursor`
 - 응답의 `nextCursor`는 다음 요청에 사용
+- 더 이상 데이터가 없으면 `null`
 
 ------
 
-### Example Request
-
-**1) 내 현재 참여 모임(기본)**
+### **📥 Example Request**
 
 ```json
 GET /api/v2/groups/me
 Authorization: Bearer {JWT}
-```
 
-**2) 내 지난 모임 탭**
-
-```json
 GET /api/v2/groups/me?type=past
 Authorization: Bearer {JWT}
-```
 
-**3) 내가 만든 모임**
-
-```json
 GET /api/v2/groups/me?type=myPost
 Authorization: Bearer {JWT}
-```
 
-**4) 내가 LEFT까지 포함해서 보고 싶을 때(확장 필터)**
-
-```json
 GET /api/v2/groups/me?type=current&myStatuses=ATTEND,LEFT
-Authorization: Bearer {JWT}
-```
-
-**5) 커서 기반 다음 페이지**
-
-```json
-GET /api/v2/groups/me?cursor=120&size=20
 Authorization: Bearer {JWT}
 ```
 
 ------
 
-### 📤 Response (200 OK)
+### **📤 Response (200 OK)**
 
-**내 모임 목록(current, 기본) `GET http://localhost:8080/api/v2/groups/me?size=5`**
+> ⚠️ 목록 응답의 `images`는 **CARD_440_240 URL만** 내려가며, 이미지가 없으면 `[]` 입니다.
+>  ⚠️ `nextCursor`는 다음 요청의 `cursor`로 그대로 사용합니다.
 
 ```json
 {
@@ -1147,14 +912,10 @@ Authorization: Bearer {JWT}
         "startTime": "2026-12-20T19:00:00",
         "endTime": "2026-12-20T21:00:00",
         "images": [
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142603_0_dac5d0a6-4a0e-4b57-972a-2485fc5d8587_440x240.webp",
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222142605_1_9415f59d-eec3-44b2-8329-4d8808852f09_440x240.webp"
+          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/sample_440x240.webp"
         ],
-        "tags": [
-          "참여취소테스트",
-          "자바"
-        ],
-        "description": "참여 취소/중복 취소/HOST 취소 예외를 테스트하는 모임입니다.",
+        "tags": ["자바", "스터디"],
+        "description": "참여 취소 테스트용 모임입니다.",
         "participantCount": 2,
         "maxParticipants": 5,
         "remainingSeats": 3,
@@ -1183,58 +944,51 @@ Authorization: Bearer {JWT}
 
 ------
 
-**🧩 Item 필드(내 모임 목록)**
+**🧩 Item 필드 설명**
 
-| 필드                      | 타입          | 설명                                |
-| ------------------------- | ------------- | ----------------------------------- |
-| id                        | Long          | 모임 ID                             |
-| title                     | String        | 제목                                |
-| status                    | GroupV2Status | 모임 상태                           |
-| location / locationDetail | String        | 위치                                |
-| startTime / endTime       | LocalDateTime | 시간                                |
-| images                    | String[]      | 목록용 CARD_440_240 URL들(최대 3개) |
-| tags                      | String[]      | 태그 이름                           |
-| description               | String        | 설명                                |
-| participantCount          | int           | 참가자 수(ATTEND만)                 |
-| maxParticipants           | int           | 최대 인원                           |
-| remainingSeats            | int           | 남은 자리                           |
-| joinable                  | boolean       | 참여 가능 여부                      |
-| createdBy                 | CreatedBy     | 작성자(호스트)                      |
-| createdAt / updatedAt     | LocalDateTime | 생성/수정 시각                      |
-| myMembership              | MyMembership  | 내가 이 모임에서 어떤 상태/역할인지 |
+| 필드           | 설명                            |
+| -------------- | ------------------------------- |
+| images         | CARD_440_240 URL 목록(최대 3개) |
+| myMembership   | 내가 이 모임에서 가진 역할/상태 |
+| remainingSeats | 서버 계산 값                    |
+| joinable       | 서버 계산 값                    |
 
 ------
 
-**📝 특징 및 주의사항**
+**❗ 오류 케이스**
 
-- 이 API는 반드시 로그인 필요(JWT 필수)
-- `type`이 들어오면 프론트 탭 의미를 지키기 위해 filter 기본값이 자동으로 맞춰집니다.
-- `myStatuses`를 쓰면 “내 상태 기반 목록 필터링”이 가능합니다(기본은 ATTEND)
+| HTTP | ErrorCode               | 조건                    |
+| ---- | ----------------------- | ----------------------- |
+| 401  | UNAUTHORIZED            | 인증 실패               |
+| 400  | INVALID_MY_GROUP_TYPE   | type 값이 허용되지 않음 |
+| 400  | INVALID_QUERY_PARAMETER | 파라미터 타입 오류      |
+| 400  | INVALID_PAGE_SIZE       | size 범위 초과          |
 
-## **6. 모임 수정**
+## 6. 모임 수정
 
 ### **PATCH /api/v2/groups/{groupId}**
 
 모임 정보를 **부분 수정(Partial Update)** 하는 API입니다. <br />
- 단, “부분 수정”이더라도 내부 정책(시간 범위, 상태 전이, 태그/이미지 교체 규칙 등)을 반드시 만족해야 하며, **호스트(HOST)만 수정 가능**합니다. <br />
+ 요청에 포함된 필드만 변경되며, **호스트(HOST)만 수정 가능**합니다.
 
-또한 다음 상태의 모임은 수정할 수 없습니다.
+다음 상태의 모임은 수정할 수 없습니다.
 
-- `CANCELLED(취소)` / `FINISHED(종료)` 상태는 수정 불가
-- `deletedAt`이 존재(삭제 처리된 모임)하면 수정 불가
+- `CANCELLED` (취소)
+- `FINISHED` (종료)
+- `deletedAt`이 존재하는 경우
 
 ------
 
-### **📥 Request**
+### 📥 Request
 
 ### **PATCH /api/v2/groups/{groupId}**
 
 **Headers**
 
-| 이름          | 값               | 필수 | 설명        |
-| ------------- | ---------------- | ---- | ----------- |
-| Authorization | Bearer {JWT}     | O    | 로그인 필수 |
-| Content-Type  | application/json | O    | JSON 요청   |
+| 이름          | 값               | 필수 |
+| ------------- | ---------------- | ---- |
+| Authorization | Bearer {JWT}     | O    |
+| Content-Type  | application/json | O    |
 
 **Path Variables**
 
@@ -1244,197 +998,169 @@ Authorization: Bearer {JWT}
 
 ------
 
-**Request Body – UpdateGroupV2Request**
+**📥 Request Body – UpdateGroupV2Request**
 
-> **images 필드는 생성(create)과 동일한 구조로 요청**합니다.
->
-> - `images = null(생략)` → **이미지 변경 없음**
-> - `images = []` → **이미지 전체 삭제**
-> - `images = [{sortOrder, imageKey}, ...]` → **최종 상태(final state)** 로 교체/재정렬
+> `images` 필드는 **모임 생성(create)과 동일한 구조**를 사용합니다.
+
+- `images = null` → 이미지 변경 없음
+- `images = []` → 이미지 전체 삭제
+- `images = [{ sortOrder, imageKey }, ...]` → 최종 상태로 교체
 
 ```json
 {
   "title": "모임 제목 수정",
-  "description": "설명 수정 - 일정/장소/참여 조건을 업데이트했습니다.",
+  "description": "설명 수정 - 일정과 장소를 변경했습니다.",
   "joinPolicy": "FREE",
   "location": "서울 강남구",
   "locationDetail": "역삼역 2번 출구",
-  "startTime": "2025-12-30T19:00:00",
-  "endTime": "2025-12-30T21:00:00",
+  "startTime": "2026-12-30T19:00:00",
+  "endTime": "2026-12-30T21:00:00",
   "maxParticipants": 10,
   "status": "CLOSED",
   "tags": ["러닝", "주말"],
   "images": [
-    { "sortOrder": 0, "imageKey": "preUploadedKey_or_existingKey_1" },
-    { "sortOrder": 1, "imageKey": "preUploadedKey_or_existingKey_2" }
+    { "sortOrder": 0, "imageKey": "{{img0_key}}" },
+    { "sortOrder": 1, "imageKey": "{{img1_key}}" }
   ]
 }
 ```
 
 ------
 
-**수정 정책(핵심)**
+**🧾 수정 정책 (핵심)**
 
-**1) 권한 정책: 호스트만 수정 가능**
+**1) 권한 정책**
 
-- 요청자가 해당 모임의 `hostId`가 아니면 **수정 불가(권한 오류)** 입니다.
-
-------
-
-**2) 수정 불가 상태 정책**
-
-다음 조건이면 어떤 필드도 수정할 수 없습니다.
-
-- `CANCELLED` 또는 `FINISHED` 상태
-- `deletedAt != null` (삭제 처리된 모임)
+- 요청자는 해당 모임의 **HOST**여야 합니다.
+- HOST가 아니면 수정 불가합니다.
 
 ------
 
-**3) 필드별 “부분 수정” 규칙 (null 처리)**
+**2) 수정 불가 상태**
 
-Update 요청은 **null이면 변경하지 않음**이 기본입니다.
+다음 조건 중 하나라도 만족하면 **모든 수정이 거부**됩니다.
 
-- `title = null` → 제목 변경 없음
-- `description = null` → 설명 변경 없음
-- `maxParticipants = null` → 정원 변경 없음
-- `status = null` → 상태 변경 없음
-- `tags = null` → 태그 변경 없음
-- `images = null` → 이미지 변경 없음
+- `status = CANCELLED`
+- `status = FINISHED`
+- `deletedAt != null`
+
+------
+
+**3) 부분 수정(null 처리)**
+
+- 요청 필드가 `null`이면 해당 필드는 **변경되지 않습니다**.
+
+| 필드                      | null 처리 |
+| ------------------------- | --------- |
+| title                     | 변경 없음 |
+| description               | 변경 없음 |
+| joinPolicy                | 변경 없음 |
+| location / locationDetail | 부분 수정 |
+| startTime / endTime       | 부분 수정 |
+| maxParticipants           | 변경 없음 |
+| status                    | 변경 없음 |
+| tags                      | 변경 없음 |
+| images                    | 변경 없음 |
 
 ------
 
 **4) 제목(title) 정책**
 
-- null이면 변경 없음
 - 공백/빈 문자열 불가
-- 최대 50자 제한
-- 양끝 공백 trim 후 저장
+- 최대 50자
+- trim 후 저장
 
 ------
 
 **5) 설명(description) 정책**
 
-- null이면 변경 없음
 - 공백/빈 문자열 불가
-- 최대 300자 제한
+- 최대 300자
 - trim 후 저장
 
 ------
 
-**6) 주소(location/locationDetail) 정책**
+**6) 주소(location / locationDetail) 정책**
 
-주소는 **부분 수정 지원**합니다.
-
-- `location` 또는 `locationDetail` 둘 중 하나라도 오면 “주소 변경 시도”로 판단합니다.
-- `location`이 null이면 기존 location 유지
-- `locationDetail`이 null이면 기존 detail 유지
-- 단, 최종적으로 location은 필수(빈 값 불가)
+- 둘 중 하나라도 전달되면 “주소 변경 시도”로 판단
+- `location = null` → 기존 값 유지
+- `locationDetail = null` → 기존 값 유지
+- 최종적으로 `location`은 필수(빈 값 불가)
 
 ------
 
-**7) 시간(startTime/endTime) 정책**
+**7) 시간(startTime / endTime) 정책**
 
-시간은 “부분 수정”이 가능하지만, 최종 상태에서 정책을 만족해야 합니다.
-
-- `startTime`만 수정: `startTime < 기존 endTime` 만족해야 함
-- `endTime`만 수정: `기존 startTime < endTime` 만족해야 함
-- 둘 다 수정: `startTime < endTime` 만족해야 함
-
-> 문서에서는 endTime이 선택이더라도, 들어온다면 반드시 `startTime 이후`여야 합니다.
+- 하나만 수정하더라도 **최종 상태 기준으로 유효해야 합니다**
+- 규칙
+  - `startTime < endTime`
+  - endTime이 존재한다면 반드시 startTime 이후
 
 ------
 
 **8) 정원(maxParticipants) 정책**
 
-- null이면 변경 없음
-- 0 이하 불가(엔티티 레벨)
-- **현재 ATTEND 인원보다 작게 줄일 수 없습니다.**
-
-예) 현재 ATTEND 7명인데 maxParticipants를 6으로 수정 요청 → 오류
+- 0 이하 불가
+- **현재 ATTEND 인원보다 작게 줄일 수 없습니다**
 
 ------
 
-**9) 상태(status) 변경 정책 (전이 규칙)**
+**9) 상태(status) 전이 정책**
 
-status가 들어오면 상태 전이를 수행합니다.
+허용되는 상태 전이
 
-상태 종류
+- `RECRUITING → FULL / CLOSED / CANCELLED / FINISHED`
+- `FULL → RECRUITING / CLOSED / CANCELLED / FINISHED`
+- `CLOSED → CANCELLED / FINISHED`
 
-- RECRUITING(모집중)
-- FULL(정원마감)
-- CLOSED(모집마감)
-- CANCELLED(취소)
-- FINISHED(종료)
+허용되지 않는 전이
 
-허용되는 전이 규칙
-
-- RECRUITING → FULL / CLOSED / CANCELLED / FINISHED
-- FULL → RECRUITING / CLOSED / CANCELLED / FINISHED
-- CLOSED → CANCELLED / FINISHED
-- CANCELLED / FINISHED → (전이 불가)
-
-즉, **CANCELLED 또는 FINISHED로 바뀐 순간 이후에는 다시 변경 불가**입니다.
+- `CANCELLED` 또는 `FINISHED` → 다른 상태
 
 ------
 
-**10) 태그(tags) 수정 정책 (교체 방식)**
+**10) 태그(tags) 수정 정책**
 
-`tags`가 null이면 변경 없음
- `tags`가 들어오면 “전체 교체”입니다.
-
-- 태그 최대 10개
-- 빈 문자열/공백 태그 제거 후 처리
-- 중복 태그 금지(중복이면 오류)
-- 서버는 태그를 “찾거나 생성(findOrCreateAll)” 후 연결을 교체합니다.
+- `tags = null` → 변경 없음
+- `tags` 전달 시 **전체 교체**
+- 최대 10개
+- 중복/빈 문자열 불가
 
 ------
 
 **11) 이미지(images) 수정 정책 (최종 상태 방식)**
 
-`images`는 “부분 수정”이 아니라 **최종 상태(final state)** 입니다.
-
-**11-1) images = null(생략)**
+**11-1) images = null**
 
 - 이미지 변경 없음
 
 **11-2) images = []**
 
-- 이미지 전체 삭제(모임에 연결된 이미지 모두 제거)
+- 이미지 전체 삭제
 
-**11-3) images = [..] (1~3개)**
+**11-3) images = 1~3개 (수정)**
 
-- 리스트에 있는 imageKey만 남습니다.
-- 리스트에 없는 기존 이미지는 삭제됩니다.
-- 리스트에 있고 기존에 없던 key는 **사전 업로드(pre-upload)된 imageKey**여야 하며,
-   Redis에서 consume 후 신규 이미지로 생성됩니다.
-- 최종 정렬은 **sortOrder 기반으로 결정**됩니다.
-  - 모든 item의 `sortOrder`가 null이면 → **요청 배열 순서가 최종 순서(0번이 대표)**
-  - 하나라도 `sortOrder`가 존재하면 → **sortOrder 오름차순 정렬**(동일값 금지)
-  - `sortOrder = null`인 항목은 0..2 중 **비어있는 순번으로 자동 배정**
+- 리스트에 포함된 `imageKey`만 최종적으로 유지
+- 기존 이미지 중 리스트에 없는 항목은 삭제
+- 신규 `imageKey`는 반드시
+  - 사전 업로드(pre-upload) key
+  - 요청자와 업로더 일치
+  - 사용 시 consume(1회성)
 
-**11-4) 제한/검증**
+**정렬 규칙**
 
-- 최대 3개 제한
-- 요청 내 **중복 imageKey 금지**(중복이면 오류)
-- 요청 내 **중복 sortOrder 금지**(중복이면 오류)
-- sortOrder 범위: **0 이상**, 그리고 정책상 3장 제한이면 **0~2 범위 권장/강제**
-- 신규 key는 “업로더 = 요청자”여야 함(소유권 검증)
-- item이 null이거나 imageKey가 null/blank면 **400**
+- 모든 항목의 `sortOrder`가 null → 요청 배열 순서 적용
+- 하나라도 존재 → `sortOrder` 오름차순
+- 중복 sortOrder 불가
+- 허용 범위: `0 ~ 2`
+
+> ✅ 주의: **images: []를 비워두지 말고**, 반드시 **pre-upload 응답의 imageKey**로 채워서 요청합니다.
 
 ------
 
-**11-5) 정렬 충돌 방지(내부 구현 정책)**
-
-DB 유니크 제약 `(group_id, sort_order)` 때문에, 수정 시 안전하게 재정렬하기 위해 다음 순서로 처리합니다.
-
-1. 요청에 없는 기존 이미지 삭제
-2. 남은 이미지를 임시 음수 sortOrder로 이동(충돌 방지)
-3. Redis pre-upload key를 consume하여 신규 이미지 생성(임시 큰 값 sortOrder)
-4. 최종적으로 결정된 순서대로 sortOrder 0.. 부여
-
 ### **📤 Response (200 OK)**
 
-(기존 응답 구조 동일 — 변경 없음)
+> 응답 구조는 **모임 생성 응답과 동일**합니다.
 
 ```json
 {
@@ -1449,49 +1175,33 @@ DB 유니크 제약 `(group_id, sort_order)` 때문에, 수정 시 안전하게 
       "location": "서울 강남구",
       "locationDetail": "역삼역 2번 출구"
     },
-    "startTime": "2025-12-30T19:00:00",
-    "endTime": "2025-12-30T21:00:00",
-    "images": [
-      {
-        "groupImageId": 7,
-        "imageKey": "168ffae5-533d-4438-8724-ffc908c76d44",
-        "sortOrder": 0,
-        "variants": [
-          {
-            "variantId": 13,
-            "type": "CARD_440_240",
-            "width": 440,
-            "height": 240,
-            "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222143949_0_168ffae5-533d-4438-8724-ffc908c76d44_440x240.webp"
-          },
-          {
-            "variantId": 14,
-            "type": "THUMBNAIL_100_100",
-            "width": 100,
-            "height": 100,
-            "format": "WEBP",
-            "imageUrl": "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251222143949_0_168ffae5-533d-4438-8724-ffc908c76d44_100x100.webp"
-          }
-        ]
-      }
-    ],
+    "startTime": "2026-12-30T19:00:00",
+    "endTime": "2026-12-30T21:00:00",
     "tags": ["러닝", "주말"],
-    "description": "설명 수정 - 일정/장소/참여 조건을 업데이트했습니다.",
+    "description": "설명 수정 - 일정과 장소를 변경했습니다.",
     "maxParticipants": 10,
+    "images": [],
     "updatedAt": "2025-12-22T14:40:07.41714"
   }
 }
 ```
 
-**📝 특징 및 주의사항(최신)**
+------
 
-- 호스트만 수정 가능
-- CANCELLED, FINISHED는 수정 불가
-- tags는 “교체”
-- **images는 create와 동일 스펙**이며 “최종 상태”로 동작
-- 신규 이미지 추가는 반드시 **사전 업로드 imageKey**를 사용해야 하며 **consume(1회성)** 됩니다.
-- 정원은 현재 ATTEND 인원보다 작게 줄일 수 없습니다.
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode                              | 조건                    |
+| ---- | -------------------------------------- | ----------------------- |
+| 401  | UNAUTHORIZED                           | 인증 실패               |
+| 403  | NO_PERMISSION_TO_UPDATE_GROUP          | HOST 아님               |
+| 404  | GROUP_NOT_FOUND                        | 모임 없음               |
+| 400  | INVALID_GROUP_STATUS                   | 수정 불가 상태          |
+| 400  | INVALID_TIME_RANGE                     | start/end 시간 오류     |
+| 400  | INVALID_MAX_PARTICIPANTS               | 정원 축소 불가          |
+| 400  | DUPLICATED_IMAGE_SORT_ORDER_IN_REQUEST | sortOrder 중복          |
+| 400  | DUPLICATED_IMAGE_KEY_IN_REQUEST        | imageKey 중복           |
+| 400  | INVALID_GROUP_IMAGE_ITEM               | images 구조 오류        |
+| 400  | IMAGE_KEY_NOT_FOUND                    | imageKey 만료/이미 사용 |
 
 ## 7. 모임 삭제 (Hard Delete)
 
@@ -1500,8 +1210,8 @@ DB 유니크 제약 `(group_id, sort_order)` 때문에, 수정 시 안전하게 
 특정 모임을 **완전히 삭제(하드 삭제)** 하는 API입니다. <br />
  삭제는 **HOST만 가능**하며, 모임과 관련된 데이터(참가자, 태그 연결, 이미지/이미지 변형)도 함께 정리됩니다. <br />
 
-또한 이미지 파일(S3)은 **DB 삭제가 커밋으로 확정된 이후**에 삭제됩니다. <br />
- 즉, “DB가 먼저 삭제 확정 → 그 다음 파일 삭제” 순서를 지켜 데이터 정합성을 우선합니다.
+또한 이미지 파일(S3)은 **DB 삭제가 커밋으로 확정된 이후(afterCommit)** 에 삭제됩니다. <br />
+ 즉, “DB가 먼저 삭제 확정 → 그 다음 파일 삭제” 순서를 지켜 **데이터 정합성**을 우선합니다.
 
 ------
 
@@ -1532,21 +1242,25 @@ Authorization: Bearer {JWT}
 
 **✅ 모임 삭제 정책(핵심)**
 
-**1. 삭제는 HOST만 가능합니다.**
+**1) 삭제는 HOST만 가능합니다.**
 
 - 요청한 사용자가 해당 모임의 hostId와 다르면 삭제할 수 없습니다.
 - 즉, “내가 만든 모임만 삭제 가능”합니다.
 
-**2. 삭제는 “하드 삭제”입니다.(데이터가 DB에서 완전히 제거됩니다)**
+------
+
+**2) 삭제는 Hard Delete 입니다.**
 
 이 API는 soft delete가 아니라 hard delete로 동작합니다.
 
 - groups(v2_groups) 레코드가 DB에서 제거됩니다.
 - 연결된 관계 데이터도 함께 정리됩니다.
 
-**3. 삭제 시 DB 정리 순서는 명시적으로 관리됩니다.**
+------
 
-연관관계가 여러 개 얽혀 있기 때문에, 삭제 순서를 명시적으로 지킵니다.
+**3) 삭제 순서(명시적 정리)**
+
+연관관계가 여러 개 얽혀 있기 때문에, FK 충돌 없이 안정적으로 삭제되도록 순서를 지킵니다.
 
 1. 모임 참가자(v2_group_users) 삭제
 2. 모임-태그 연결(v2_group_tags) 삭제 (Tag 테이블 자체는 삭제하지 않음)
@@ -1554,72 +1268,65 @@ Authorization: Bearer {JWT}
 4. 이미지(v2_group_images) 삭제
 5. 모임(v2_groups) 삭제
 
-이 순서를 지키면 FK 충돌이나 orphan 이슈 없이 안정적으로 정리할 수 있습니다.
+------
 
-**4. 이미지 파일(S3)은 “커밋 이후(afterCommit)”에 삭제됩니다.**
+**4) S3 파일 삭제는 afterCommit에서 수행됩니다.**
 
-이미지 파일은 DB 삭제가 성공적으로 끝났을 때만 삭제해야 합니다.
-
-- 삭제할 URL 목록(variants의 imageUrl들)을 먼저 조회해 확보합니다.
-- DB 삭제가 트랜잭션 커밋으로 확정된 다음에, 확보해 둔 URL들을 기반으로 S3 파일을 삭제합니다.
+- 삭제할 URL 목록(variants의 imageUrl들)을 **DB 삭제 이전에 조회**하여 확보합니다.
+- DB 삭제 트랜잭션이 **커밋 확정된 이후(afterCommit)** 에 확보한 URL 기반으로 S3 파일을 삭제합니다.
 
 📌 이 방식의 장점
 
 - DB 삭제가 롤백되면 파일도 삭제되지 않습니다.
-- 즉 “DB는 남아있는데 파일만 없어지는 사고”를 예방합니다.
-
-**5. 파일 삭제가 실패해도 DB는 이미 삭제된 상태일 수 있습니다.**
-
-afterCommit에서 파일 삭제를 수행하기 때문에, 파일 삭제 단계에서 장애가 나면 DB는 이미 삭제된 상태일 수 있습니다.
-
-따라서 운영 관점에서는 다음 확장 포인트를 고려할 수 있습니다.
-
-1. 소프트 삭제
-1. 파일 삭제 실패 시 재시도(outbox 등)
-1. 실패 URL 로깅 및 배치 정리
+- 즉, “DB는 남아있는데 파일만 없어지는 사고”를 예방합니다.
 
 ------
 
-## 📤 Response
+**5) afterCommit 파일 삭제 실패 처리(운영 관점)**
+
+afterCommit에서 파일 삭제를 수행하기 때문에, 파일 삭제 단계에서 장애가 나면 DB는 이미 삭제된 상태일 수 있습니다.
+
+따라서 운영 확장 포인트를 고려할 수 있습니다.
+
+1. 파일 삭제 실패 URL 로깅
+2. 재시도(outbox, 배치 정리)
+3. 장애 발생 시 알림/모니터링
+
+------
+
+### **📤 Response**
 
 **✅ Response (204 No Content)**
 
 삭제가 성공하면 응답 바디 없이 `204 No Content`를 반환합니다.
 
-```json
+```
 HTTP/1.1 204 No Content
 ```
 
 ------
 
-**❌ 주요 오류 케이스 예시(설명용)**
+**❗ 오류 케이스**
 
-문서에서 코드/에러 응답 포맷이 이미 정해져 있다면 그 규격에 맞춰 붙이면 됩니다.
- (아래는 “정책 이해를 위한 대표 케이스”예요.)
+| HTTP | ErrorCode                     | 조건                                           |
+| ---- | ----------------------------- | ---------------------------------------------- |
+| 401  | UNAUTHORIZED                  | 인증 실패                                      |
+| 403  | NO_PERMISSION_TO_DELETE_GROUP | HOST가 아님                                    |
+| 404  | GROUP_NOT_FOUND               | groupId에 해당하는 모임이 없음                 |
+| 400  | INVALID_GROUP_STATUS          | 정책상 삭제 불가 상태(프로젝트에서 제한한다면) |
 
-| 상황         | 예시 HTTP | 의미                          |
-| ------------ | --------- | ----------------------------- |
-| 로그인 안함  | 401       | 인증 필요                     |
-| HOST가 아님  | 403       | 권한 없음(호스트만 삭제 가능) |
-| groupId 없음 | 404       | 모임을 찾을 수 없음           |
-
-------
-
-**📝 특징 및 주의사항**
-
-- 모임 삭제는 **HOST만 가능**
-- 연관 데이터는 **명시적인 순서로 DB에서 제거**
-- 이미지 파일은 **커밋 이후(afterCommit)** URL 기반으로 삭제
-- 파일 삭제 실패는 DB 롤백과 무관할 수 있으므로, 운영 확장(outbox/재시도)을 고려할 수 있음
+> ✅ 참고: 현재 문서에서는 “삭제 불가 상태”를 별도로 제한하지 않고 **HOST면 삭제 가능**으로 읽힙니다.
+>  만약 “FINISHED만 삭제 가능” 같은 제한을 둘 거면 `INVALID_GROUP_STATUS`를 활성화하면 됩니다.
 
 ## 8. 모임 참여
 
 ### **POST /api/v2/groups/{groupId}/attend**
 
-특정 모임에 **참여(Attend)** 하는 API입니다. <br />
- 참여는 **모집중(RECRUITING)** 상태에서만 가능하며, 참여 처리 후 **정원이 꽉 차면 자동으로 FULL(정원마감)** 으로 전환됩니다. <br />
+특정 모임에 **참여(ATTEND)** 하는 API입니다. <br />
+ 참여는 **모집중(RECRUITING)** 상태에서만 가능하며, 참여 처리 후 **정원이 가득 차면 자동으로 FULL(정원마감)** 으로 전환됩니다.
 
-또한 과거에 나갔거나(LEFT) 강퇴(KICKED)된 사용자는 **재참여(reAttend)** 가 가능하지만, **차단(BANNED)** 된 사용자는 참여할 수 없습니다.
+과거에 나갔거나(LEFT) 강퇴(KICKED)된 사용자는 **재참여(reAttend)** 가 가능하지만,
+ **차단(BANNED)** 된 사용자는 참여할 수 없습니다.
 
 ------
 
@@ -1629,10 +1336,9 @@ HTTP/1.1 204 No Content
 
 **Headers**
 
-| 이름          | 값               | 필수 | 설명        |
-| ------------- | ---------------- | ---- | ----------- |
-| Authorization | Bearer {JWT}     | O    | 로그인 필수 |
-| Content-Type  | application/json | X    | 바디 없음   |
+| 이름          | 값           | 필수 |
+| ------------- | ------------ | ---- |
+| Authorization | Bearer {JWT} | O    |
 
 **Path Variables**
 
@@ -1644,76 +1350,69 @@ HTTP/1.1 204 No Content
 
 - 없음
 
-**Example Request**
-
-```json
-POST /api/v2/groups/10/attend
-Authorization: Bearer {JWT}
-```
-
 ------
 
 **✅ 참여 정책(핵심)**
 
-**로그인 사용자만 참여할 수 있습니다.**
+**1) 로그인 사용자만 참여 가능**
 
 - Authorization(JWT)이 필수입니다.
-- userId가 없으면 서버는 참여 처리를 할 수 없으므로 오류가 발생합니다.
-
-**2. 호스트(HOST)는 자신의 모임에 참여할 수 없습니다.**
-
-- 모임 생성 시 호스트는 이미 `HOST + ATTEND` 상태로 참가자로 등록됩니다.
-- 따라서 호스트가 다시 attend를 호출하는 것은 허용하지 않습니다.
-
-**3. 참여는 RECRUITING(모집중) 상태에서만 가능합니다.**
-
-- 모임 상태가 `RECRUITING`이 아니면 참여할 수 없습니다.
-- 즉, 다음 상태에서는 참여 불가입니다.
-  - FULL(정원마감)
-  - CLOSED(모집마감)
-  - CANCELLED(취소)
-  - FINISHED(종료)
-
-**4. 기존 멤버십이 있으면 상태에 따라 처리 방식이 달라집니다.**
-
-서버는 (groupId, userId)로 기존 멤버십(GroupUserV2)을 조회합니다.
-
-- **BANNED(차단)**
-  - 참여 불가(즉시 오류)
-- **ATTEND(이미 참여 중)**
-  - 중복 참여로 간주 → 오류
-- **LEFT(나감) / KICKED(강퇴)**
-  - 재참여 허용 → 상태를 ATTEND로 복구(reAttend)
-- **멤버십이 아예 없다면**
-  - 최초 참여 생성 → role=MEMBER, status=ATTEND로 생성
-
-**5. 정원(maxParticipants) 초과는 허용하지 않습니다.**
-
-참여 처리 후 서버는 “현재 ATTEND 인원 수”를 다시 카운트합니다.
-
-- attendCount가 `maxParticipants`를 초과하면 → 참여 처리 전체를 롤백시키기 위해 오류를 발생시킵니다.
-- 즉, 참여 요청이 성공 응답을 받았다면, 그 시점에는 정원 정책을 만족한다고 볼 수 있습니다.
-
-**6. 정원이 꽉 차면 자동으로 FULL로 전환됩니다.**
-
-참여 처리 후:
-
-- attendCount == maxParticipants 이면
-  - 모임 상태가 RECRUITING일 때 자동으로 `FULL`로 변경됩니다.
-
-즉, “정원이 찼는지”는 프론트가 계산해서 판단하는 것이 아니라, <br />
- 서버가 상태를 FULL로 바꿔서 사용자에게 명확하게 보여주는 구조입니다.
+- userId가 없으면 참여 처리 불가입니다.
 
 ------
 
-## **📤 Response (200 OK)**
+**2) HOST는 자신의 모임에 참여할 수 없습니다**
 
-참여 성공 시, 서버는 다음 정보를 반환합니다.
+- 모임 생성 시 HOST는 이미 `HOST + ATTEND` 상태로 등록됩니다.
+- HOST가 attend API를 호출하면 오류 처리됩니다.
 
-- groupStatus (참여 후 모임 상태: RECRUITING 또는 FULL일 수 있음)
-- participantCount (ATTEND 인원 수)
-- myMembership (내 역할/상태/시간)
-- serverTime (서버 기준 시간)
+------
+
+**3) RECRUITING 상태에서만 참여 가능**
+
+다음 상태에서는 참여할 수 없습니다.
+
+- FULL
+- CLOSED
+- CANCELLED
+- FINISHED
+
+------
+
+**4) 기존 멤버십 상태에 따른 처리**
+
+서버는 `(groupId, userId)` 기준으로 기존 멤버십을 조회합니다.
+
+| 기존 상태   | 처리 결과                              |
+| ----------- | -------------------------------------- |
+| 멤버십 없음 | 신규 생성 (role=MEMBER, status=ATTEND) |
+| ATTEND      | 중복 참여 → 오류                       |
+| LEFT        | 재참여 허용 → ATTEND로 전환            |
+| KICKED      | 재참여 허용 → ATTEND로 전환            |
+| BANNED      | 참여 불가 → 오류                       |
+| PENDING     | 중복 요청 → 오류                       |
+| REJECTED    | 재요청 불가 → 오류                     |
+
+------
+
+**5) 정원(maxParticipants) 초과 불가**
+
+- 참여 처리 후 ATTEND 인원을 다시 카운트합니다.
+- `attendCount > maxParticipants`가 되면 전체 참여 처리를 롤백하고 오류를 반환합니다.
+
+------
+
+**6) 정원 도달 시 FULL 자동 전환**
+
+참여 처리 후:
+
+- `attendCount == maxParticipants`
+- 그리고 모임 상태가 `RECRUITING`이면
+   → 모임 상태를 **FULL**로 자동 변경합니다.
+
+------
+
+### 📤 Response (200 OK)
 
 ```json
 {
@@ -1728,238 +1427,146 @@ Authorization: Bearer {JWT}
       "groupUserId": 44,
       "role": "MEMBER",
       "status": "ATTEND",
-      "joinedAt": "2025-12-19T16:10:20.1234567",
+      "joinedAt": "2025-12-19T16:10:20.123456",
       "leftAt": null
     },
-    "serverTime": "2025-12-19T16:10:20.1239999"
+    "serverTime": "2025-12-19T16:10:20.999999"
   }
 }
 ```
 
 ------
 
-**🧩 응답 필드 설명 (AttendGroupV2Response)**
+**❗ 오류 케이스 (수정)**
 
-| 필드             | 타입          | 설명                           |
-| ---------------- | ------------- | ------------------------------ |
-| groupId          | Long          | 모임 ID                        |
-| groupStatus      | String        | 참여 처리 후 모임 상태         |
-| participantCount | Long          | 현재 ATTEND 인원 수            |
-| maxParticipants  | Integer       | 모임 정원                      |
-| myMembership     | Object        | 내 멤버십 정보(역할/상태/시간) |
-| serverTime       | LocalDateTime | 서버 기준 응답 시간            |
-
-**myMembership**
-
-| 필드        | 타입          | 설명                            |
-| ----------- | ------------- | ------------------------------- |
-| groupUserId | Long          | 멤버십 ID                       |
-| role        | String        | HOST / MANAGER / MEMBER         |
-| status      | String        | ATTEND / LEFT / KICKED / BANNED |
-| joinedAt    | LocalDateTime | 참가(또는 재참가) 시간          |
-| leftAt      | LocalDateTime | 나간 시간(ATTEND면 null)        |
+| HTTP | ErrorCode                | 조건             |
+| ---- | ------------------------ | ---------------- |
+| 401  | UNAUTHORIZED             | 인증 실패        |
+| 404  | GROUP_NOT_FOUND_BY_ID    | 모임 없음        |
+| 400  | GROUP_NOT_RECRUITING     | 모집 상태 아님   |
+| 400  | ALREADY_ATTEND_GROUP     | 이미 참여 중     |
+| 400  | GROUP_BANNED_USER        | 차단된 사용자    |
+| 400  | GROUP_HOST_CANNOT_ATTEND | HOST 재참여 시도 |
+| 400  | GROUP_IS_FULL            | 정원 초과        |
+| 409  | GROUP_ALREADY_PENDING    | 이미 승인 대기중 |
 
 ------
-
-**📝 특징 및 주의사항**
-
-- 참여 가능 상태: **RECRUITING만**
-- 호스트는 참여 API를 호출할 수 없음
-- BANNED는 참여 불가
-- LEFT/KICKED는 재참여 가능
-- 참여 직후 정원이 꽉 차면 서버가 자동으로 FULL로 변경
-- 동시 참여 상황에서는 향후 동시성 보강이 필요(TODO)
-
-
 
 ## 9. 모임 나가기
 
 ### **POST /api/v2/groups/{groupId}/left**
 
-특정 모임에서 **나가기(LEFT)** 처리하는 API입니다. <br />
- 나가기는 **현재 ATTEND(참여 중)** 상태인 사용자만 가능하며, 나간 시점에 `leftAt`이 기록됩니다. <br />
-
-또한 모임이 **FULL(정원마감)** 상태였는데 누군가 나가서 자리가 생기면, 서버는 선택 정책으로 **RECRUITING(모집중)으로 자동 복귀**시킵니다.
+특정 모임에서 **나가기(LEFT)** 처리하는 API입니다.
 
 ------
 
-### 📥 Request
+**✅ 나가기 정책(핵심)** 
 
-### **POST /api/v2/groups/{groupId}/left**
+**1) 로그인 사용자만 가능**
 
-**Headers**
-
-| 이름          | 값               | 필수 | 설명        |
-| ------------- | ---------------- | ---- | ----------- |
-| Authorization | Bearer {JWT}     | O    | 로그인 필수 |
-| Content-Type  | application/json | X    | 바디 없음   |
-
-**Path Variables**
-
-| 이름    | 타입 | 필수 | 설명         |
-| ------- | ---- | ---- | ------------ |
-| groupId | Long | O    | 나갈 모임 ID |
-
-**Body**
-
-- 없음
-
-**Example Request**
-
-```json
-POST /api/v2/groups/10/left
-Authorization: Bearer {JWT}
-```
+- JWT 필수
 
 ------
 
-**✅ 나가기 정책**
+**2) HOST는 나가기 불가**
 
-**1. 로그인 사용자만 나갈 수 있습니다.**
-
-- Authorization(JWT)이 필수입니다.
-- userId가 없으면 나가기 처리를 할 수 없으므로 오류가 발생합니다.
-
-**2. 호스트(HOST)는 모임에서 나갈 수 없습니다.**
-
-- 호스트는 모임의 “주최자”이므로 leave를 호출할 수 없습니다.
-- 호스트가 모임에서 빠지는 정책이 필요하다면, 별도 기능(모임 위임/폐쇄/삭제 등)로 정의해야 합니다.
-
-**3. 멤버십이 존재해야 하며, ATTEND 상태에서만 나갈 수 있습니다.**
-
-서버는 (groupId, userId)로 멤버십을 조회합니다.
-
-- 멤버십이 없다면 → “참여 기록이 없음”으로 오류 처리
-- 멤버십이 있어도 `status != ATTEND`이면 나가기 불가
-  - 예: 이미 LEFT / KICKED / BANNED 상태인 사용자는 나가기 요청을 허용하지 않습니다.
-
-**4. 나가면 status=LEFT, leftAt=현재시간으로 기록됩니다.**
-
-- 상태는 `LEFT`로 변경됩니다.
-- `leftAt`이 서버 현재시간으로 기록됩니다.
-- joinedAt은 변경되지 않습니다(최초 참가 시간 유지).
-
-**5. FULL 상태였던 모임은 “자리 생김” 시 RECRUITING으로 자동 복귀합니다.**
-
-나가기 처리 후 서버는 다시 ATTEND 인원을 카운트합니다.
-
-- 모임 상태가 FULL 이고
-- attendCount < maxParticipants 라면
-   → 모임 상태를 `RECRUITING`으로 자동 변경합니다.
-
-즉, “누군가 나가서 자리가 생기면 다시 모집 가능해진다”는 흐름을 서버 상태로 명확히 보장합니다.
+- HOST는 leave 호출 시 오류
 
 ------
 
-## 📤 Response (200 OK)
+**3) ATTEND 상태에서만 가능**
 
-나가기 성공 시, **참여(attend)와 동일한 형태**로 응답합니다.
-
-```json
-{
-  "status": 200,
-  "success": true,
-  "data": {
-    "groupId": 10,
-    "groupStatus": "RECRUITING",
-    "participantCount": 4,
-    "maxParticipants": 8,
-    "myMembership": {
-      "groupUserId": 44,
-      "role": "MEMBER",
-      "status": "LEFT",
-      "joinedAt": "2025-12-19T16:10:20.1234567",
-      "leftAt": "2025-12-19T18:20:10.5555555"
-    },
-    "serverTime": "2025-12-19T18:20:10.9999999"
-  }
-}
-```
+- 멤버십 없거나 ATTEND가 아니면 오류
 
 ------
 
-**🧩 응답 필드 설명 (AttendGroupV2Response 동일)**
+**4) 나가기 처리 결과**
 
-| 필드             | 타입          | 설명                                                  |
-| ---------------- | ------------- | ----------------------------------------------------- |
-| groupId          | Long          | 모임 ID                                               |
-| groupStatus      | String        | 나가기 처리 후 모임 상태(FULL→RECRUITING 복귀 가능)   |
-| participantCount | Long          | 현재 ATTEND 인원 수                                   |
-| maxParticipants  | Integer       | 모임 정원                                             |
-| myMembership     | Object        | 내 멤버십 정보(나가기 반영: status=LEFT, leftAt 세팅) |
-| serverTime       | LocalDateTime | 서버 기준 응답 시간                                   |
+- 상태를 `LEFT`로 변경
+- `leftAt`에 서버 현재시간 기록
+- `joinedAt` 유지
 
 ------
 
-**📝 특징 및 주의사항**
+**5) FULL → RECRUITING 자동 복귀**
 
-- 나가기는 **ATTEND 상태에서만 가능**
-- 호스트는 leave 불가
-- 나가면 `LEFT + leftAt 기록`
-- 나가기 이후 **FULL → RECRUITING 자동 복귀**(자리가 생기면 다시 모집 가능)
-- 응답 포맷은 attend와 동일
+- FULL 상태에서 나가기 후 자리가 생기면 RECRUITING으로 복귀
+
+------
+
+### 📤 Response (200 OK)
+
+> 응답 구조는 **참여(attend)와 동일**
+
+------
+
+**❗ 오류 케이스 (수정)**
+
+| HTTP | ErrorCode                  | 조건             |
+| ---- | -------------------------- | ---------------- |
+| 401  | UNAUTHORIZED               | 인증 실패        |
+| 404  | GROUP_NOT_FOUND_BY_ID      | 모임 없음        |
+| 400  | GROUP_HOST_CANNOT_LEFT     | HOST 나가기 시도 |
+| 400  | GROUP_MEMBERSHIP_NOT_FOUND | 참여 기록 없음   |
+| 400  | GROUP_NOT_ATTEND_STATUS    | ATTEND 아님      |
+
+------
 
 ## 10. 승인
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/approve**
 
- Approval Required 모임 전용. `APPROVAL_REQUIRED` 모임에서 **호스트가 PENDING 사용자를 승인**하여 `ATTEND`로 전환합니다.
+`APPROVAL_REQUIRED` 모임 전용 승인 API입니다.
 
-- **PENDING → ATTEND**
-- 호스트만 가능
+------
 
-### 📥 Request
+**✅ 승인 정책(핵심)** 
 
-**Headers**
+**1) HOST만 가능**
 
-| 이름          | 값               | 필수          |
-| ------------- | ---------------- | ------------- |
-| Authorization | Bearer {JWT}     | O             |
-| Content-Type  | application/json | X (바디 없음) |
+------
 
-**Path Variables**
+**2) 승인제 모임에서만 가능**
 
-| 이름         | 타입 | 필수 | 설명              |
-| ------------ | ---- | ---- | ----------------- |
-| groupId      | Long | O    | 모임 ID           |
-| targetUserId | Long | O    | 승인 대상 유저 ID |
+- FREE 모임 호출 시 오류
 
-**Body**
+------
 
-- 없음 (`{}` 보내도 무방)
+**3) 대상은 반드시 PENDING**
+
+------
+
+**4) 승인 처리 결과**
+
+- `PENDING → ATTEND`
+- `joinedAt` **유지**
+- ATTEND 인원 증가
+
+------
+
+**5) 정원/상태 전이**
+
+- 승인 후 정원 도달 시 FULL 전환 가능
+
+------
 
 ### 📤 Response (200 OK)
 
-```json
-{
-  "status": 200,
-  "success": true,
-  "data": {
-    "groupId": 1,
-    "groupStatus": "RECRUITING",
-    "joinPolicy": "APPROVAL_REQUIRED",
-    "participantCount": 1,
-    "maxParticipants": 5,
-    "myMembership": {
-      "groupUserId": 2,
-      "role": "MEMBER",
-      "status": "PENDING",
-      "joinedAt": "2025-12-23T15:58:43.6054962",
-      "leftAt": null
-    },
-    "serverTime": "2025-12-23T15:58:43.6155677"
-  }
-}
-```
+(기존 형식 유지)
 
-**❗ 오류 케이스(대표)**
+------
 
-- **401 Unauthorized**: 인증 실패
-- **403 Forbidden**: 호스트가 아님
-- **404 Not Found**: groupId 또는 targetUserId에 해당하는 리소스 없음
-- **409 Conflict / 400 정책 오류**
-  - 대상이 `PENDING`이 아님(이미 ATTEND/REJECTED/LEFT/KICKED/BANNED 등)
-  - 모임 joinPolicy가 승인제가 아님
+**❗ 오류 케이스 (수정)**
+
+| HTTP | ErrorCode                               | 조건                |
+| ---- | --------------------------------------- | ------------------- |
+| 401  | UNAUTHORIZED                            | 인증 실패           |
+| 403  | GROUP_HOST_ONLY                         | HOST 아님           |
+| 404  | GROUP_NOT_FOUND_BY_ID                   | 모임 없음           |
+| 404  | GROUP_USER_NOT_FOUND                    | 대상 멤버십 없음    |
+| 409  | GROUP_JOIN_POLICY_NOT_APPROVAL_REQUIRED | 승인제 아님         |
+| 409  | GROUP_TARGET_STATUS_NOT_PENDING         | 대상이 PENDING 아님 |
+| 409  | GROUP_IS_FULL                           | 승인 시 정원 초과   |
 
 ------
 
@@ -1967,60 +1574,57 @@ Authorization: Bearer {JWT}
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/reject**
 
- Approval Required 모임 전용. 호스트가 **PENDING 사용자를 거절**하여 `REJECTED`로 전환합니다.
+`APPROVAL_REQUIRED` 모임 전용 거절 API입니다.
 
-- **PENDING → REJECTED**
-- 호스트만 가능
+------
 
-### **📥 Request**
+**✅ 거절 정책(핵심)**
 
-**Headers**
+**1) HOST만 가능**
 
-| 이름          | 값               | 필수          |
-| ------------- | ---------------- | ------------- |
-| Authorization | Bearer {JWT}     | O             |
-| Content-Type  | application/json | X (바디 없음) |
+------
 
-**Path Variables**
+**2) 승인제 모임에서만 가능**
 
-| 이름         | 타입 | 필수 | 설명              |
-| ------------ | ---- | ---- | ----------------- |
-| groupId      | Long | O    | 모임 ID           |
-| targetUserId | Long | O    | 승인 대상 유저 ID |
+------
 
-**Body**
+**3) 대상은 반드시 PENDING**
 
-- 없음 (`{}` 보내도 무방)
+------
+
+**4) 거절 처리 결과**
+
+- `PENDING → REJECTED`
+- ATTEND 인원 변화 없음
+- `leftAt` **기록하지 않음** (이탈 아님)
+
+------
 
 ### 📤 Response (200 OK)
 
-```json
-{
-  "status": 200,
-  "success": true,
-  "data": {
-    "groupId": 1,
-    "groupStatus": "RECRUITING",
-    "joinPolicy": "APPROVAL_REQUIRED",
-    "participantCount": 2,
-    "maxParticipants": 5,
-    "targetMembership": {
-      "userId": 104,
-      "groupUserId": 3,
-      "status": "REJECTED"
-    },
-    "serverTime": "2025-12-23T16:00:53.9521493"
-  }
-}
-```
-
-`targetMembership.status = "REJECTED"` 로 내려옵니다.
-
-**❗ 오류 케이스(대표)**
-
-approve와 동일 (PENDING이 아닌 경우 등)
+(기존 형식 유지)
 
 ------
+
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode                               | 조건                |
+| ---- | --------------------------------------- | ------------------- |
+| 401  | UNAUTHORIZED                            | 인증 실패           |
+| 403  | GROUP_HOST_ONLY                         | HOST 아님           |
+| 404  | GROUP_NOT_FOUND_BY_ID                   | 모임 없음           |
+| 404  | GROUP_USER_NOT_FOUND                    | 대상 멤버십 없음    |
+| 409  | GROUP_JOIN_POLICY_NOT_APPROVAL_REQUIRED | 승인제 아님         |
+| 409  | GROUP_TARGET_STATUS_NOT_PENDING         | 대상이 PENDING 아님 |
+
+------
+
+**✅ 전체 정리 (내부 일관성)**
+
+- **ATTEND / LEFT / KICKED / BANNED → leftAt 사용**
+- **PENDING / REJECTED → leftAt 사용 안 함**
+- 참여 / 승인 / 강퇴 / 차단 / 나가기 모두 **ATTEND 기준으로 상태 전이 일관**
+- 조회 API(15~17)와 실행 API(8~14)의 **대상 상태 완전 일치**
 
 ## 12. 강퇴
 
@@ -2029,17 +1633,22 @@ approve와 동일 (PENDING이 아닌 경우 등)
 호스트가 모임 참여자를 **강퇴**하여 `KICKED`로 전환합니다.
 
 - 일반적으로 **ATTEND → KICKED**
-- 호스트만 가능
-- 강퇴 후 `participantCount(ATTEND)`가 줄어들 수 있으며, FULL이면 RECRUITING 복귀 같은 후처리가 있을 수 있습니다(내부 정책에 맞춤)
+- **HOST만 가능**
+- 강퇴로 인해 `participantCount(ATTEND)`가 감소할 수 있으며,
+  - 모임이 **FULL**이었다면 자리 발생 시 **RECRUITING으로 자동 복귀**할 수 있습니다(정책 적용)
 
-### **📥 Request**
+------
+
+### 📥 Request
+
+### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/kick**
 
 **Headers**
 
-| 이름          | 값               | 필수 |
-| ------------- | ---------------- | ---- |
-| Authorization | Bearer {JWT}     | O    |
-| Content-Type  | application/json | X    |
+| 이름          | 값               | 필수          |
+| ------------- | ---------------- | ------------- |
+| Authorization | Bearer {JWT}     | O             |
+| Content-Type  | application/json | X (바디 없음) |
 
 **Path Variables**
 
@@ -2050,9 +1659,69 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 **Body**
 
-- 없음
+- 없음 (`{}` 보내도 무방)
 
-### **📤 Response (200 OK)**
+**Example Request**
+
+```json
+POST /api/v2/groups/1/attendance/103/kick
+Authorization: Bearer {JWT}
+```
+
+------
+
+**✅ 강퇴 정책(핵심)**
+
+**1) 인증/권한**
+
+- 로그인 필수(JWT 필수)
+- 요청자는 해당 모임의 **HOST**여야 합니다. (아니면 오류)
+
+------
+
+**2) 강퇴 대상 제한**
+
+- **호스트 자신(targetUserId=hostId)을 강퇴할 수 없습니다.**
+- 대상 멤버십이 존재해야 합니다. (없으면 오류)
+
+------
+
+**3) 대상 상태 제한(강퇴 가능 상태) (수정: 일관성 강화)**
+
+서버는 `(groupId, targetUserId)`로 대상 멤버십을 조회합니다.
+
+- 강퇴는 **ATTEND 상태에서만 허용**합니다.
+- 아래 상태들은 강퇴 대상이 될 수 없습니다(정책 오류):
+  - `PENDING`, `REJECTED`, `LEFT`, `KICKED`, `BANNED`
+
+------
+
+**4) 강퇴 처리 결과 (수정: leftAt 기록 정책 통일)**
+
+- 대상 멤버십 상태를 `KICKED`로 변경합니다.
+- `leftAt`에 **강퇴 시각(서버 현재시간)** 을 기록합니다.
+   (LEFT/KICKED/BANNED의 “이탈 시각”을 `leftAt`으로 통일)
+
+------
+
+**5) FULL → RECRUITING 자동 복귀(선택 정책)**
+
+강퇴 후 서버는 ATTEND 인원을 다시 카운트합니다.
+
+- 강퇴 이전 모임 상태가 `FULL` 이고
+- 강퇴 후 `attendCount < maxParticipants` 라면
+   → 모임 상태를 `RECRUITING`으로 자동 변경할 수 있습니다.
+
+------
+
+### 📤 Response (200 OK)
+
+강퇴 성공 시, 서버는 다음 정보를 반환합니다.
+
+- `groupStatus` (강퇴 후 모임 상태: FULL→RECRUITING 복귀 가능)
+- `participantCount` (ATTEND 인원 수)
+- `targetMembership` (강퇴된 대상의 최소 정보)
+- `serverTime`
 
 ```json
 {
@@ -2074,28 +1743,118 @@ approve와 동일 (PENDING이 아닌 경우 등)
 }
 ```
 
-**❗ 오류 케이스(대표)**
-
-- **403 Forbidden**: 호스트가 아님
-- **409 Conflict / 400 정책 오류**
-  - 대상이 ATTEND가 아니라 강퇴 불가(예: 이미 LEFT/KICKED/BANNED/REJECTED/PENDING 등)
-  - 호스트 자신을 kick 시도
-
 ------
+
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode                        | 조건                                  |
+| ---- | -------------------------------- | ------------------------------------- |
+| 401  | UNAUTHORIZED                     | 인증 실패                             |
+| 403  | GROUP_HOST_ONLY                  | 호스트가 아님                         |
+| 404  | GROUP_NOT_FOUND_BY_ID            | 모임 없음                             |
+| 404  | GROUP_USER_NOT_FOUND             | 대상 멤버십 없음                      |
+| 409  | GROUP_CANNOT_KICK_HOST           | 호스트 자신 강퇴 시도                 |
+| 409  | GROUP_TARGET_STATUS_NOT_KICKABLE | 대상이 강퇴 불가 상태(ATTEND 아님 등) |
 
 ## 13. 차단
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/ban**
 
-호스트가 특정 유저를 **차단**하여 `BANNED` 상태로 전환합니다.
+호스트가 특정 유저를 **차단(BAN)** 하여 `BANNED` 상태로 전환합니다.
 
-- ATTEND 사용자라면 **ATTEND → BANNED** (즉시 참여 불가 처리)
-- 과거 멤버십이 없더라도, 정책에 따라 차단 “기록”을 만들 수 있습니다(프로젝트 정책에 맞춤)
-- 호스트만 가능
+- 일반적으로 **ATTEND → BANNED**
+- **HOST만 가능**
+- 차단된 유저는 이후 해당 모임에 **참여(attend) 불가**
+- 차단 시점에 대상이 ATTEND였다면 `participantCount(ATTEND)`가 감소할 수 있으며,
+  - 모임이 **FULL**이었다면 자리 발생 시 **RECRUITING으로 자동 복귀**할 수 있습니다(정책 적용)
 
-### **📤 Response (200 OK)**
+------
 
-```json
+### 📥 Request
+
+### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/ban**
+
+**Headers**
+
+| 이름          | 값               | 필수          |
+| ------------- | ---------------- | ------------- |
+| Authorization | Bearer {JWT}     | O             |
+| Content-Type  | application/json | X (바디 없음) |
+
+**Path Variables**
+
+| 이름         | 타입 | 필수 | 설명              |
+| ------------ | ---- | ---- | ----------------- |
+| groupId      | Long | O    | 모임 ID           |
+| targetUserId | Long | O    | 차단 대상 유저 ID |
+
+**Body**
+
+- 없음 (`{}` 보내도 무방)
+
+**Example Request**
+
+```
+POST /api/v2/groups/1/attendance/103/ban
+Authorization: Bearer {JWT}
+```
+
+------
+
+**✅ 차단 정책(핵심)**
+
+**1) 인증/권한**
+
+- 로그인 필수(JWT 필수)
+- 요청자는 해당 모임의 **HOST**여야 합니다. (아니면 오류)
+
+------
+
+**2) 차단 대상 제한**
+
+- **호스트 자신(targetUserId=hostId)을 차단할 수 없습니다.**
+- 대상 멤버십이 존재해야 합니다. (없으면 오류)
+
+------
+
+**3) 대상 상태 제한(차단 가능 상태) (수정: 일관성 강화)**
+
+서버는 `(groupId, targetUserId)`로 대상 멤버십을 조회합니다.
+
+- 차단은 **ATTEND 상태에서만 허용**합니다.
+- 아래 상태들은 차단 대상이 될 수 없습니다(정책 오류):
+  - `PENDING`, `REJECTED`, `LEFT`, `KICKED`, `BANNED`
+
+------
+
+**4) 차단 처리 결과 (수정: leftAt 기록 정책 통일)**
+
+- 대상 멤버십 상태를 `BANNED`로 변경합니다.
+- `leftAt`에 **차단 시각(서버 현재시간)** 을 기록합니다.
+   (LEFT/KICKED/BANNED의 “이탈 시각”을 `leftAt`으로 통일)
+
+------
+
+**5) FULL → RECRUITING 자동 복귀(선택 정책)**
+
+차단 후 서버는 ATTEND 인원을 다시 카운트합니다.
+
+- 차단 이전 모임 상태가 `FULL` 이고
+- 차단 후 `attendCount < maxParticipants` 라면
+   → 모임 상태를 `RECRUITING`으로 자동 변경할 수 있습니다.
+
+------
+
+### 📤 Response (200 OK)
+
+차단 성공 시, 서버는 다음 정보를 반환합니다.
+
+- `groupStatus` (차단 후 모임 상태: FULL→RECRUITING 복귀 가능)
+- `participantCount` (ATTEND 인원 수)
+- `targetMembership` (차단된 대상의 최소 정보)
+- `serverTime`
+
+```
 {
   "status": 200,
   "success": true,
@@ -2115,13 +1874,18 @@ approve와 동일 (PENDING이 아닌 경우 등)
 }
 ```
 
-**❗ 오류 케이스(대표)**
+------
 
-- **403 Forbidden**: 호스트가 아님
-- **409 Conflict / 400 정책 오류**
-  - 이미 BANNED인 유저를 다시 ban
-  - 호스트 자신을 ban 시도
-  - 정책상 ban 불가 상태
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode                        | 조건                                               |
+| ---- | -------------------------------- | -------------------------------------------------- |
+| 401  | UNAUTHORIZED                     | 인증 실패                                          |
+| 403  | GROUP_HOST_ONLY                  | 호스트가 아님                                      |
+| 404  | GROUP_NOT_FOUND_BY_ID            | 모임 없음                                          |
+| 404  | GROUP_USER_NOT_FOUND             | 대상 멤버십 없음                                   |
+| 409  | GROUP_CANNOT_BAN_HOST            | 호스트 자신 차단 시도                              |
+| 409  | GROUP_TARGET_STATUS_NOT_BANNABLE | 대상이 차단 불가 상태(ATTEND 아님, 이미 BANNED 등) |
 
 ------
 
@@ -2129,14 +1893,84 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 ### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/unban**
 
-호스트가 **차단된 유저를 차단 해제**합니다.
+호스트가 **차단된 유저를 차단 해제(Unban)** 합니다.
 
-- **BANNED → (차단 해제 상태로 복귀)**
-- “복귀 상태”는 프로젝트 정책에 따라 다를 수 있습니다.
-  - 예: `LEFT`로 돌리거나, “일반 상태(LEFT)”로 두고 재참여는 attend에서 처리
-- 호스트만 가능
+- **BANNED → KICKED**
+- **HOST만 가능**
+- unban은 “차단만 해제”이며, **재참여는 `/attend`에서 처리**합니다.
 
-### **📤 Response (200 OK)**
+> 왜 KICKED로 복귀?
+>  차단 해제 후 바로 ATTEND로 복구시키면 “호스트 승인 없이 자동 재참여”가 되어 운영상 혼선이 생길 수 있어요.
+>  그래서 **차단 해제 = 참여는 다시 가능하지만, 즉시 참여 상태는 아님** 으로 정의합니다.
+
+------
+
+### 📥 Request
+
+### **POST /api/v2/groups/{groupId}/attendance/{targetUserId}/unban**
+
+**Headers**
+
+| 이름          | 값               | 필수          |
+| ------------- | ---------------- | ------------- |
+| Authorization | Bearer {JWT}     | O             |
+| Content-Type  | application/json | X (바디 없음) |
+
+**Path Variables**
+
+| 이름         | 타입 | 필수 | 설명                   |
+| ------------ | ---- | ---- | ---------------------- |
+| groupId      | Long | O    | 모임 ID                |
+| targetUserId | Long | O    | 차단 해제 대상 유저 ID |
+
+**Body**
+
+- 없음 (`{}` 보내도 무방)
+
+**Example Request**
+
+```
+POST /api/v2/groups/1/attendance/103/unban
+Authorization: Bearer {JWT}
+```
+
+------
+
+**✅ 차단 해제 정책(핵심)**
+
+**1) 인증/권한**
+
+- 로그인 필수(JWT 필수)
+- 요청자는 해당 모임의 **HOST**여야 합니다.
+
+------
+
+**2) 대상 상태 제한**
+
+서버는 `(groupId, targetUserId)`로 대상 멤버십을 조회합니다.
+
+- 대상이 **BANNED 상태가 아니면 unban 불가**입니다.
+  - 예: ATTEND / LEFT / KICKED / PENDING / REJECTED 인데 unban 호출 → 오류
+
+------
+
+**3) 차단 해제 처리 결과(복귀 상태) (수정: 명확화)**
+
+- **BANNED → KICKED** 로 변경합니다.
+- `leftAt`은 **변경하지 않습니다.**
+  - `leftAt`은 “이탈(강퇴/차단/나가기) 시각”으로 사용하며,
+  - unban은 “상태 복귀”이므로 이탈 시각을 새로 찍지 않습니다.
+
+------
+
+### 📤 Response (200 OK)
+
+차단 해제 성공 시, 서버는 다음 정보를 반환합니다.
+
+- `groupStatus` (차단 해제는 ATTEND 인원에 영향이 없으므로 보통 상태 변화 없음)
+- `participantCount` (ATTEND 인원 수)
+- `targetMembership` (차단 해제된 대상의 최소 정보)
+- `serverTime`
 
 ```json
 {
@@ -2158,15 +1992,17 @@ approve와 동일 (PENDING이 아닌 경우 등)
 }
 ```
 
-`targetMembership.status`가 “차단 해제 후 KICKED 상태”로 내려옵니다.
-
-**❗ 오류 케이스(대표)**
-
-- **403 Forbidden**: 호스트가 아님
-- **409 Conflict / 400 정책 오류**
-  - 대상이 BANNED가 아닌데 unban 시도
-
 ------
+
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode               | 조건                              |
+| ---- | ----------------------- | --------------------------------- |
+| 401  | UNAUTHORIZED            | 인증 실패                         |
+| 403  | GROUP_HOST_ONLY         | 호스트가 아님                     |
+| 404  | GROUP_NOT_FOUND_BY_ID   | 모임 없음                         |
+| 404  | GROUP_USER_NOT_FOUND    | 대상 멤버십 없음                  |
+| 409  | GROUP_TARGET_NOT_BANNED | 대상이 BANNED가 아닌데 unban 시도 |
 
 ## 15. 강퇴 대상 조회
 
@@ -2174,10 +2010,18 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 호스트가 **현재 강퇴 가능한 대상 목록**을 조회합니다.
 
-- 일반적으로 `ATTEND` 상태 중 **HOST 본인을 제외한 대상**
-- 정책에 따라 MANAGER 제외 등 확장 가능
+- **HOST만 가능**
+- 기본 정책: `ATTEND` 상태 중 **HOST 본인을 제외한 사용자**가 대상
+- 정책 확장 가능:
+  - MANAGER 제외
+  - PENDING 제외(승인제 모임에서)
+  - 이미 KICKED/LEFT/BANNED/REJECTED 등 제외
 
-### **📥 Request**
+------
+
+### 📥 Request
+
+### **GET /api/v2/groups/{groupId}/attendance/kick-targets**
 
 **Headers**
 
@@ -2187,13 +2031,52 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 **Path Variables**
 
-| 이름    | 타입 | 필수 |
-| ------- | ---- | ---- |
-| groupId | Long | O    |
+| 이름    | 타입 | 필수 | 설명    |
+| ------- | ---- | ---- | ------- |
+| groupId | Long | O    | 모임 ID |
 
-### **📤 Response (200 OK) `**
+**Body**
 
-```json
+- 없음
+
+**Example Request**
+
+```
+GET /api/v2/groups/1/attendance/kick-targets
+Authorization: Bearer {JWT}
+```
+
+------
+
+**✅ 조회 정책(핵심)**
+
+**1) 인증/권한**
+
+- 로그인 필수(JWT 필수)
+- 요청자는 해당 모임의 **HOST**여야 합니다. (아니면 오류)
+
+------
+
+**2) 조회 대상 필터링 규칙 (수정: “강퇴 가능 상태” 일관성 강화)**
+
+서버는 `groupId`의 멤버십 중 아래 조건을 만족하는 유저만 반환합니다.
+
+- `status = ATTEND`
+- `role != HOST` (호스트 본인 제외)
+
+> 문서의 강퇴 API(12번) 기준이 **ATTEND만 강퇴 가능**이므로, 조회도 동일하게 `ATTEND`만 노출되도록 고정합니다.
+
+------
+
+**3) 응답 목록 정렬(권장) (수정: 기준 명확화)**
+
+- **`joinedAt asc`** (먼저 참여한 사람부터 위)
+
+------
+
+### 📤 Response (200 OK)
+
+```
 {
   "status": 200,
   "success": true,
@@ -2214,7 +2097,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
         "profileImage": null,
         "groupUserId": 2,
         "status": "ATTEND",
-        "joinedAt": "2025-12-23T16:04:16.415618"
+        "joinedAt": "2025-12-23T16:07:49.398200"
       }
     ],
     "serverTime": "2025-12-23T16:06:26.3672819"
@@ -2222,9 +2105,45 @@ approve와 동일 (PENDING이 아닌 경우 등)
 }
 ```
 
+------
+
+**🧩 응답 필드 설명 (KickTargetsV2Response)**
+
+| 필드       | 타입             | 설명                  |
+| ---------- | ---------------- | --------------------- |
+| groupId    | Long             | 모임 ID               |
+| targets    | KickTargetItem[] | 강퇴 가능한 대상 목록 |
+| serverTime | LocalDateTime    | 서버 기준 응답 시간   |
+
+**KickTargetItem**
+
+| 필드         | 타입              | 설명                           |
+| ------------ | ----------------- | ------------------------------ |
+| userId       | Long              | 대상 유저 ID                   |
+| nickName     | String            | 닉네임                         |
+| profileImage | String            | 프로필 이미지 URL(없으면 null) |
+| groupUserId  | Long              | 대상 멤버십 ID                 |
+| status       | GroupUserV2Status | 대상 상태(항상 ATTEND)         |
+| joinedAt     | LocalDateTime     | 참여 시간                      |
+
+------
+
 **❗ 오류 케이스**
 
-- 401, 403(호스트 아님), 404(group 없음)
+| HTTP | ErrorCode             | 조건          |
+| ---- | --------------------- | ------------- |
+| 401  | UNAUTHORIZED          | 인증 실패     |
+| 403  | GROUP_HOST_ONLY       | 호스트가 아님 |
+| 404  | GROUP_NOT_FOUND_BY_ID | 모임 없음     |
+
+------
+
+**📝 특징 및 주의사항**
+
+- **HOST만 조회 가능**
+- 대상은 **ATTEND 상태 중 HOST 제외**
+- `targets`가 비어있으면 `targets: []` 로 내려갑니다.
+- 강퇴 실행(`/kick`) 시에는 **대상 상태가 여전히 ATTEND인지**를 다시 검증해야 합니다(조회 시점과 실행 시점 사이 변경 가능)
 
 ------
 
@@ -2234,13 +2153,72 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 호스트가 **차단 가능한 대상 목록**을 조회합니다.
 
-- 일반적으로 “현재 모임에 관여한 유저 중 BANNED가 아닌 사용자” 혹은 “ATTEND/LEFT/KICKED 등”
+- **HOST만 가능**
+- 기본 정책: `ATTEND` 상태 중 **HOST 본인을 제외한 사용자**가 대상
+- 정책 확장 가능:
+  - MANAGER 제외
+  - PENDING/REJECTED 등 포함 여부(운영 정책에 따라)
 
-요청은 kick-targets와 동일
+------
 
-### 📤 Response (200 OK) 
+### 📥 Request
 
-```json
+### **GET /api/v2/groups/{groupId}/attendance/ban-targets**
+
+**Headers**
+
+| 이름          | 값           | 필수 |
+| ------------- | ------------ | ---- |
+| Authorization | Bearer {JWT} | O    |
+
+**Path Variables**
+
+| 이름    | 타입 | 필수 | 설명    |
+| ------- | ---- | ---- | ------- |
+| groupId | Long | O    | 모임 ID |
+
+**Body**
+
+- 없음
+
+**Example Request**
+
+```
+GET /api/v2/groups/1/attendance/ban-targets
+Authorization: Bearer {JWT}
+```
+
+------
+
+**✅ 조회 정책(핵심)**
+
+**1) 인증/권한**
+
+- 로그인 필수(JWT 필수)
+- 요청자는 해당 모임의 **HOST**여야 합니다. (아니면 오류)
+
+------
+
+**2) 조회 대상 필터링 규칙 (수정: 차단 API(13번)와 일관성 유지)**
+
+서버는 `groupId`의 멤버십 중 아래 조건을 만족하는 유저만 반환합니다.
+
+- `status = ATTEND`
+- `role != HOST` (호스트 본인 제외)
+
+> 문서의 차단 API(13번) 기준이 **ATTEND만 차단 가능**이므로, 조회도 동일하게 `ATTEND`만 노출되도록 고정합니다.
+
+------
+
+**3) 응답 목록 정렬(권장) (수정: 운영 UX 기준 명확화)**
+
+- **`joinedAt desc`** (최근 참여한 사람부터 위)
+
+------
+
+### 📤 Response (200 OK)
+
+```
 {
   "status": 200,
   "success": true,
@@ -2253,7 +2231,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
         "profileImage": null,
         "groupUserId": 2,
         "status": "ATTEND",
-        "joinedAt": "2025-12-23T16:09:32.24421"
+        "joinedAt": "2025-12-23T16:09:32.244210"
       },
       {
         "userId": 104,
@@ -2261,7 +2239,7 @@ approve와 동일 (PENDING이 아닌 경우 등)
         "profileImage": null,
         "groupUserId": 3,
         "status": "ATTEND",
-        "joinedAt": "2025-12-23T16:07:49.3982"
+        "joinedAt": "2025-12-23T16:07:49.398200"
       }
     ],
     "serverTime": "2025-12-23T16:10:10.6443403"
@@ -2269,7 +2247,45 @@ approve와 동일 (PENDING이 아닌 경우 등)
 }
 ```
 
-응답 구조는 kick-targets와 유사하게 `targets` 배열을 포함합니다.
+------
+
+**🧩 응답 필드 설명 (BanTargetsV2Response)**
+
+| 필드       | 타입            | 설명                  |
+| ---------- | --------------- | --------------------- |
+| groupId    | Long            | 모임 ID               |
+| targets    | BanTargetItem[] | 차단 가능한 대상 목록 |
+| serverTime | LocalDateTime   | 서버 기준 응답 시간   |
+
+**BanTargetItem**
+
+| 필드         | 타입              | 설명                           |
+| ------------ | ----------------- | ------------------------------ |
+| userId       | Long              | 대상 유저 ID                   |
+| nickName     | String            | 닉네임                         |
+| profileImage | String            | 프로필 이미지 URL(없으면 null) |
+| groupUserId  | Long              | 대상 멤버십 ID                 |
+| status       | GroupUserV2Status | 대상 상태(항상 ATTEND)         |
+| joinedAt     | LocalDateTime     | 참여 시간                      |
+
+------
+
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode             | 조건          |
+| ---- | --------------------- | ------------- |
+| 401  | UNAUTHORIZED          | 인증 실패     |
+| 403  | GROUP_HOST_ONLY       | 호스트가 아님 |
+| 404  | GROUP_NOT_FOUND_BY_ID | 모임 없음     |
+
+------
+
+**📝 특징 및 주의사항**
+
+- **HOST만 조회 가능**
+- 대상은 **ATTEND 상태 중 HOST 제외**
+- `targets`가 비어있으면 `targets: []` 로 내려갑니다.
+- 실제 ban(`/ban`) 실행 시에는 **대상이 여전히 ATTEND인지**를 다시 검증해야 합니다(조회 시점과 실행 시점 사이 변경 가능)
 
 ------
 
@@ -2279,14 +2295,69 @@ approve와 동일 (PENDING이 아닌 경우 등)
 
 호스트가 **현재 BANNED 상태인 유저 목록**을 조회합니다.
 
-### **📥 Request**
+- **HOST만 가능**
+- “현재 차단 중인 유저를 관리(해제/unban 등)”하기 위한 목록 API입니다.
+- 반환 대상은 해당 모임의 멤버십 중 `status = BANNED` 인 항목입니다.
 
-- Authorization 필수
-- groupId path variable
+------
 
-### **📤 Response (200 OK) **
+### 📥 Request
 
-```json
+### **GET /api/v2/groups/{groupId}/attendance/banned-targets**
+
+**Headers**
+
+| 이름          | 값           | 필수 |
+| ------------- | ------------ | ---- |
+| Authorization | Bearer {JWT} | O    |
+
+**Path Variables**
+
+| 이름    | 타입 | 필수 | 설명    |
+| ------- | ---- | ---- | ------- |
+| groupId | Long | O    | 모임 ID |
+
+**Body**
+
+- 없음
+
+**Example Request**
+
+```
+GET /api/v2/groups/1/attendance/banned-targets
+Authorization: Bearer {JWT}
+```
+
+------
+
+**✅ 조회 정책(핵심)**
+
+**1) 인증/권한**
+
+- 로그인 필수(JWT 필수)
+- 요청자는 해당 모임의 **HOST**여야 합니다.
+
+------
+
+**2) 조회 대상 필터링 규칙**
+
+서버는 `groupId`의 멤버십 중 아래 조건만 반환합니다.
+
+- `status = BANNED`
+
+------
+
+**3) 응답 목록 정렬(권장) (수정: “차단 관리” 관점에 맞게)**
+
+- **`leftAt desc`** (최근 차단된 사람부터 위)
+
+> 13번에서 **BANNED 전환 시 leftAt 기록**으로 통일했기 때문에, 차단 관리 목록은 `leftAt desc` 정렬이 가장 직관적입니다.
+
+------
+
+### 📤 Response (200 OK)
+
+```
 {
   "status": 200,
   "success": true,
@@ -2299,10 +2370,52 @@ approve와 동일 (PENDING이 아닌 경우 등)
         "profileImage": null,
         "groupUserId": 2,
         "status": "BANNED",
-        "joinedAt": "2025-12-23T16:09:32.24421"
+        "joinedAt": "2025-12-23T16:09:32.244210"
       }
     ],
     "serverTime": "2025-12-23T16:11:00.8673094"
   }
 }
 ```
+
+------
+
+**🧩 응답 필드 설명 (BannedTargetsV2Response)**
+
+| 필드       | 타입               | 설명                |
+| ---------- | ------------------ | ------------------- |
+| groupId    | Long               | 모임 ID             |
+| targets    | BannedTargetItem[] | 차단된 유저 목록    |
+| serverTime | LocalDateTime      | 서버 기준 응답 시간 |
+
+**BannedTargetItem**
+
+| 필드         | 타입              | 설명                           |
+| ------------ | ----------------- | ------------------------------ |
+| userId       | Long              | 유저 ID                        |
+| nickName     | String            | 닉네임                         |
+| profileImage | String            | 프로필 이미지 URL(없으면 null) |
+| groupUserId  | Long              | 멤버십 ID                      |
+| status       | GroupUserV2Status | 항상 `BANNED`                  |
+| joinedAt     | LocalDateTime     | 참여 시간(또는 최초 관여 시간) |
+
+------
+
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode             | 조건          |
+| ---- | --------------------- | ------------- |
+| 401  | UNAUTHORIZED          | 인증 실패     |
+| 403  | GROUP_HOST_ONLY       | 호스트가 아님 |
+| 404  | GROUP_NOT_FOUND_BY_ID | 모임 없음     |
+
+------
+
+**📝 특징 및 주의사항 (수정: 일관성 반영)**
+
+- **HOST만 조회 가능**
+- 결과가 없으면 `targets: []`
+- 실제 unban(`/unban`) 실행 시에는 대상이 여전히 `BANNED`인지 **재검증**해야 합니다(조회 시점과 실행 시점 사이 변경 가능)
+- 운영에서 “차단 시각”을 보여주려면,
+  - 13번 정책대로 `leftAt`을 차단 시각으로 사용하고,
+  - 17번 목록은 정렬을 `leftAt desc`로 두는 구성이 가장 자연스럽습니다.
