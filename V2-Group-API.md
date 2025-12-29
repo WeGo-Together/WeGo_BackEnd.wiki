@@ -2506,26 +2506,35 @@ Authorization: Bearer {JWT}
 
 ### 📤 Response (200 OK)
 
-```
-GroupJoinRequestsResponse
+```json
 {
   "status": 200,
   "success": true,
   "data": {
-    "groupId": 10,
+    "groupId": 1,
     "status": "PENDING",
+    "count": 2,
     "items": [
       {
-        "userId": 101,
-        "nickName": "Member1",
-        "profileImage": "https://...",
-        "groupUserId": 55,
+        "userId": 104,
+        "nickName": "Member2",
+        "profileImage": null,
+        "groupUserId": 3,
         "status": "PENDING",
-        "joinedAt": "2025-12-19T16:10:20.123456",
-        "joinRequestMessage": "참여 신청합니다!"
+        "joinedAt": "2025-12-29T17:43:41.480751",
+        "joinRequestMessage": null
+      },
+      {
+        "userId": 103,
+        "nickName": "Member1",
+        "profileImage": null,
+        "groupUserId": 2,
+        "status": "PENDING",
+        "joinedAt": "2025-12-29T17:43:37.570959",
+        "joinRequestMessage": "안녕하세요! 승인제 모임 참가 신청합니다. 메시지 저장 테스트입니다."
       }
     ],
-    "serverTime": "2025-12-19T16:10:20.999999"
+    "serverTime": "2025-12-29T17:43:45.974586"
   }
 }
 ```
