@@ -808,7 +808,7 @@ GET /api/v2/groups?cursor=120&size=20
 
 ------
 
-### 🧾 type(탭) 정책
+**🧾 type(탭) 정책**
 
 **1) 기본값**
 
@@ -824,7 +824,7 @@ GET /api/v2/groups?cursor=120&size=20
 
 ------
 
-### 🧾 filter 기본값(type 연동)
+**🧾 filter 기본값(type 연동)**
 
 요청에 `filter`가 없으면 서버가 `type`에 따라 자동 설정합니다.
 
@@ -842,7 +842,7 @@ GET /api/v2/groups?cursor=120&size=20
 
 ------
 
-### 🧾 myStatuses 정책 (코드 기준)
+**🧾 myStatuses 정책 (코드 기준)**
 
 - `current`, `past`에서는 **내 멤버십 상태(`myGu.status`) 기준으로 필터링**합니다.
 - `myPost`에서는 “내가 만든 모임”을 조회하지만, 코드상 **myStatuses 파라미터는 쿼리에서 사용되지 않습니다**. (즉, 전달해도 결과에 영향 없음)
@@ -856,7 +856,7 @@ GET /api/v2/groups?cursor=120&size=20
 
 ------
 
-### 🧾 상태 필터 동작 규칙 (서비스 로직 기준)
+**🧾 상태 필터 동작 규칙 (서비스 로직 기준)**
 
 - `filter`는 기본 include 세트를 제공합니다.
 - `includeStatuses`가 오면 **include가 우선** 적용되며, 이때 기본 include는 사용하지 않습니다.
@@ -868,7 +868,7 @@ GET /api/v2/groups?cursor=120&size=20
 
 ------
 
-### 📌 페이징 방식 (cursor)
+**📌 페이징 방식 (cursor)**
 
 - 기본 정렬: `id desc`
 - cursor가 있으면: `id < cursor`
@@ -877,7 +877,7 @@ GET /api/v2/groups?cursor=120&size=20
 
 ------
 
-### 📥 Example Request (내 모임 조회 시나리오별)
+**📥 Example Request (내 모임 조회 시나리오별)**
 
 **1. 내 모임 조회 (기본: CURRENT + ACTIVE + myStatuses=ATTEND)**
 
@@ -901,7 +901,7 @@ Authorization: Bearer {JWT}
 
 ------
 
-### **3. 내 모임 조회 (PAST: 지난 모임 탭, filter=ARCHIVED 자동 적용)**
+**3. 내 모임 조회 (PAST: 지난 모임 탭, filter=ARCHIVED 자동 적용)**
 
 ```json
 GET /api/v2/groups/me?type=past
@@ -1075,7 +1075,7 @@ Date: Mon, 29 Dec 2025 22:37:19 GMT
 
 ------
 
-### ❗ 오류 케이스
+**❗ 오류 케이스**
 
 | HTTP | ErrorCode               | 조건                    |
 | ---- | ----------------------- | ----------------------- |
