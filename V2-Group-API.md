@@ -179,7 +179,7 @@ images: file2
 **📥 Body – CreateGroupV2Request (Example)**
 
 > ⚠️ 반드시 **사전 업로드 응답의 `images[].imageKey`를 전역 변수로 저장**한 뒤, 아래 `images` 배열을 구성합니다.
->  ⚠️ `images: []` 를 “빈 배열”로 보내지 마세요. (이미지를 쓰지 않을 거면 **필드를 생략**하거나 `null` 로 처리)
+> ⚠️ `images: []` 를 “빈 배열”로 보내지 마세요. (이미지를 쓰지 않을 거면 **필드를 생략**하거나 `null` 로 처리)
 
 ```json
 {
@@ -421,7 +421,7 @@ Authorization: Bearer {JWT}   // 로그인한 경우에만 전달
 ### **📤 Response (200 OK)**
 
 > ⚠️ 응답의 `images`는 **항상 `sortOrder` 오름차순**으로 정렬되며, `sortOrder=0`이 대표 이미지입니다.
->  ⚠️ 비로그인인 경우 `myMembership`는 **반드시 null** 입니다.
+> ⚠️ 비로그인인 경우 `myMembership`는 **반드시 null** 입니다.
 
 ```json
 {
@@ -562,7 +562,7 @@ Authorization: Bearer {JWT}   // 로그인한 경우에만 전달
 | 401  | UNAUTHORIZED    | 토큰 형식은 있으나 유효하지 않음 |
 
 > ⚠️ 토큰이 **없는 경우**는 비로그인 조회로 처리하며 오류가 아닙니다.
->  ⚠️ 토큰이 **존재하지만 유효하지 않은 경우**만 401을 반환합니다.
+> ⚠️ 토큰이 **존재하지만 유효하지 않은 경우**만 401을 반환합니다.
 
 
 
@@ -594,7 +594,7 @@ Authorization: Bearer {JWT}   // 로그인한 경우에만 전달
 | Authorization | Bearer {JWT} | X    |
 
 > 목록 조회는 **비로그인도 가능**합니다.
->  토큰이 없으면 비로그인 사용자로 처리합니다.
+> 토큰이 없으면 비로그인 사용자로 처리합니다.
 
 ------
 
@@ -894,7 +894,7 @@ Authorization: Bearer {JWT}
 ### **📤 Response (200 OK)**
 
 > ⚠️ 목록 응답의 `images`는 **CARD_440_240 URL만** 내려가며, 이미지가 없으면 `[]` 입니다.
->  ⚠️ `nextCursor`는 다음 요청의 `cursor`로 그대로 사용합니다.
+> ⚠️ `nextCursor`는 다음 요청의 `cursor`로 그대로 사용합니다.
 
 ```json
 {
@@ -1316,7 +1316,7 @@ HTTP/1.1 204 No Content
 | 400  | INVALID_GROUP_STATUS          | 정책상 삭제 불가 상태(프로젝트에서 제한한다면) |
 
 > ✅ 참고: 현재 문서에서는 “삭제 불가 상태”를 별도로 제한하지 않고 **HOST면 삭제 가능**으로 읽힙니다.
->  만약 “FINISHED만 삭제 가능” 같은 제한을 둘 거면 `INVALID_GROUP_STATUS`를 활성화하면 됩니다.
+> 만약 “FINISHED만 삭제 가능” 같은 제한을 둘 거면 `INVALID_GROUP_STATUS`를 활성화하면 됩니다.
 
 ## 8. 모임 참여
 
@@ -1327,6 +1327,8 @@ HTTP/1.1 204 No Content
 
 과거에 나갔거나(LEFT) 강퇴(KICKED)된 사용자는 **재참여(reAttend)** 가 가능하지만,
  **차단(BANNED)** 된 사용자는 참여할 수 없습니다.
+
+>  승인제에서는 `message`를 함께 보내면 **가입 신청 메시지(joinRequestMessage)** 로 저장됩니다.
 
 ------
 
@@ -1348,7 +1350,18 @@ HTTP/1.1 204 No Content
 
 **Body**
 
-- 없음
+- 선택(Optional)
+- 승인제(APPROVAL_REQUIRED)에서만 의미가 있으며, FREE 모임에서는 무시될 수 있습니다.
+
+```json
+{
+  "message": "참여 신청합니다!"
+}
+```
+
+| 필드    | 타입   | 필수 | 설명                         |
+| ------- | ------ | ---- | ---------------------------- |
+| message | String | X    | 가입 신청 메시지(최대 300자) |
 
 ------
 
@@ -1379,40 +1392,50 @@ HTTP/1.1 204 No Content
 
 ------
 
-**4) 기존 멤버십 상태에 따른 처리**
+**4) joinPolicy에 따른 참여 결과**
+
+- `FREE` : 즉시 `ATTEND`
+- `APPROVAL_REQUIRED` : 즉시 `PENDING` (승인 대기)
+
+------
+
+**5) 기존 멤버십 상태에 따른 처리**
 
 서버는 `(groupId, userId)` 기준으로 기존 멤버십을 조회합니다.
 
-| 기존 상태   | 처리 결과                              |
-| ----------- | -------------------------------------- |
-| 멤버십 없음 | 신규 생성 (role=MEMBER, status=ATTEND) |
-| ATTEND      | 중복 참여 → 오류                       |
-| LEFT        | 재참여 허용 → ATTEND로 전환            |
-| KICKED      | 재참여 허용 → ATTEND로 전환            |
-| BANNED      | 참여 불가 → 오류                       |
-| PENDING     | 중복 요청 → 오류                       |
-| REJECTED    | 재요청 불가 → 오류                     |
+| 기존 상태   | 처리 결과 (FREE)                       | 처리 결과 (APPROVAL_REQUIRED)           |
+| ----------- | -------------------------------------- | --------------------------------------- |
+| 멤버십 없음 | 신규 생성 (role=MEMBER, status=ATTEND) | 신규 생성 (role=MEMBER, status=PENDING) |
+| ATTEND      | 중복 참여 → 오류                       | 중복 참여 → 오류                        |
+| LEFT        | 재참여 허용 → ATTEND로 전환            | 재참여 허용 → PENDING로 전환(재신청)    |
+| KICKED      | 재참여 허용 → ATTEND로 전환            | 재참여 허용 → PENDING로 전환(재신청)    |
+| BANNED      | 참여 불가 → 오류                       | 참여 불가 → 오류                        |
+| PENDING     | (정책상 발생 X)                        | 중복 요청 → 오류                        |
+| REJECTED    | 재요청 불가 → 오류                     | 재요청 불가 → 오류                      |
 
 ------
 
-**5) 정원(maxParticipants) 초과 불가**
+**6) 정원(maxParticipants) 초과 불가 (FREE / APPROVE 공통)**
 
-- 참여 처리 후 ATTEND 인원을 다시 카운트합니다.
-- `attendCount > maxParticipants`가 되면 전체 참여 처리를 롤백하고 오류를 반환합니다.
+- 최종적으로 `ATTEND`가 되는 시점(즉시 참여 or 승인 처리)에서 ATTEND 인원을 다시 카운트합니다.
+- `attendCount > maxParticipants`가 되면 전체 처리를 롤백하고 오류를 반환합니다.
 
 ------
 
-**6) 정원 도달 시 FULL 자동 전환**
-
-참여 처리 후:
+**7) 정원 도달 시 FULL 자동 전환 (ATTEND 확정 시점)**
 
 - `attendCount == maxParticipants`
 - 그리고 모임 상태가 `RECRUITING`이면
    → 모임 상태를 **FULL**로 자동 변경합니다.
 
+> 승인제에서는 “승인(approve)” 시점에 FULL 전환이 일어날 수 있습니다.
+
 ------
 
 ### 📤 Response (200 OK)
+
+응답 구조는 기존 `AttendanceGroupV2Response` 그대로 사용
+ 단, 승인제 모임에서는 `myMembership.status`가 `PENDING`으로 내려올 수 있습니다.
 
 ```json
 {
@@ -1426,7 +1449,7 @@ HTTP/1.1 204 No Content
     "myMembership": {
       "groupUserId": 44,
       "role": "MEMBER",
-      "status": "ATTEND",
+      "status": "PENDING",
       "joinedAt": "2025-12-19T16:10:20.123456",
       "leftAt": null
     },
@@ -1900,8 +1923,8 @@ Authorization: Bearer {JWT}
 - unban은 “차단만 해제”이며, **재참여는 `/attend`에서 처리**합니다.
 
 > 왜 KICKED로 복귀?
->  차단 해제 후 바로 ATTEND로 복구시키면 “호스트 승인 없이 자동 재참여”가 되어 운영상 혼선이 생길 수 있어요.
->  그래서 **차단 해제 = 참여는 다시 가능하지만, 즉시 참여 상태는 아님** 으로 정의합니다.
+> 차단 해제 후 바로 ATTEND로 복구시키면 “호스트 승인 없이 자동 재참여”가 되어 운영상 혼선이 생길 수 있어요.
+> 그래서 **차단 해제 = 참여는 다시 가능하지만, 즉시 참여 상태는 아님** 으로 정의합니다.
 
 ------
 
@@ -2419,3 +2442,121 @@ Authorization: Bearer {JWT}
 - 운영에서 “차단 시각”을 보여주려면,
   - 13번 정책대로 `leftAt`을 차단 시각으로 사용하고,
   - 17번 목록은 정렬을 `leftAt desc`로 두는 구성이 가장 자연스럽습니다.
+
+## 18. 가입 신청 목록 조회
+
+### **GET /api/v2/groups/{groupId}/attendance**
+
+호스트가 해당 모임의 **가입 신청/참여 관련 멤버십 목록**을 `status`로 필터링하여 조회합니다. <br />
+ 기본값은 `PENDING`이며, 승인제 모임에서는 **가입 신청자 목록 조회**로 사용됩니다.
+
+------
+
+### 📥 Request
+
+### **GET /api/v2/groups/{groupId}/attendance?status=PENDING**
+
+**Headers**
+
+| 이름          | 값           | 필수 |
+| ------------- | ------------ | ---- |
+| Authorization | Bearer {JWT} | O    |
+
+**Path Variables**
+
+| 이름    | 타입 | 필수 | 설명    |
+| ------- | ---- | ---- | ------- |
+| groupId | Long | O    | 모임 ID |
+
+**Query Parameters**
+
+| 이름   | 타입              | 필수 | 기본값  | 설명                    |
+| ------ | ----------------- | ---- | ------- | ----------------------- |
+| status | GroupUserV2Status | X    | PENDING | 조회할 멤버십 상태 필터 |
+
+> 예: `PENDING`, `REJECTED`, `ATTEND`, `LEFT`, `KICKED`, `BANNED` 등
+
+------
+
+**✅ 조회 정책(핵심)**
+
+**1) HOST만 조회 가능**
+
+- 로그인 필수(JWT 필수)
+- 요청자는 해당 모임의 **HOST**여야 합니다. (아니면 오류)
+
+------
+
+**2) 상태(status)로 필터링**
+
+- 서버는 `(groupId, status)` 조건으로 멤버십을 조회합니다.
+- HOST 멤버십은 기본적으로 제외됩니다.
+
+------
+
+**3) 정렬(권장)**
+
+- `status = PENDING` : `joinedAt desc` (최근 신청이 위)
+- `status = BANNED` : `leftAt desc` (최근 차단이 위)
+- 그 외 : 운영 정책에 맞게 통일(예: joinedAt desc)
+
+> 현재 QueryDSL 구현은 `joinedAt desc`로 정렬하고 있습니다.
+
+------
+
+### 📤 Response (200 OK)
+
+```
+GroupJoinRequestsResponse
+{
+  "status": 200,
+  "success": true,
+  "data": {
+    "groupId": 10,
+    "status": "PENDING",
+    "items": [
+      {
+        "userId": 101,
+        "nickName": "Member1",
+        "profileImage": "https://...",
+        "groupUserId": 55,
+        "status": "PENDING",
+        "joinedAt": "2025-12-19T16:10:20.123456",
+        "joinRequestMessage": "참여 신청합니다!"
+      }
+    ],
+    "serverTime": "2025-12-19T16:10:20.999999"
+  }
+}
+```
+
+**🧩 응답 필드 설명**
+
+| 필드       | 타입              | 설명                |
+| ---------- | ----------------- | ------------------- |
+| groupId    | Long              | 모임 ID             |
+| status     | GroupUserV2Status | 조회 대상 status    |
+| items      | JoinRequestItem[] | 가입/참여 관련 목록 |
+| serverTime | LocalDateTime     | 서버 기준 응답 시간 |
+
+**JoinRequestItem**
+
+| 필드               | 타입              | 설명                            |
+| ------------------ | ----------------- | ------------------------------- |
+| userId             | Long              | 유저 ID                         |
+| nickName           | String            | 닉네임                          |
+| profileImage       | String            | 프로필 이미지 URL(없으면 null)  |
+| groupUserId        | Long              | 멤버십 ID                       |
+| status             | GroupUserV2Status | 멤버십 상태                     |
+| joinedAt           | LocalDateTime     | 신청/참여 시간(정책상 joinedAt) |
+| joinRequestMessage | String            | 가입 신청 메시지(없으면 null)   |
+
+------
+
+**❗ 오류 케이스**
+
+| HTTP | ErrorCode                           | 조건                    |
+| ---- | ----------------------------------- | ----------------------- |
+| 401  | UNAUTHORIZED                        | 인증 실패               |
+| 404  | GROUP_NOT_FOUND_BY_ID               | 모임 없음               |
+| 403  | NO_PERMISSION_TO_VIEW_JOIN_REQUESTS | HOST가 아닌데 조회 시도 |
