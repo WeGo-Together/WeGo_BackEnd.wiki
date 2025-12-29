@@ -2497,10 +2497,6 @@ Authorization: Bearer {JWT}
 **3) 정렬(권장)**
 
 - `status = PENDING` : `joinedAt desc` (최근 신청이 위)
-- `status = BANNED` : `leftAt desc` (최근 차단이 위)
-- 그 외 : 운영 정책에 맞게 통일(예: joinedAt desc)
-
-> 현재 QueryDSL 구현은 `joinedAt desc`로 정렬하고 있습니다.
 
 ------
 
