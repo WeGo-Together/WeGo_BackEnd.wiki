@@ -771,8 +771,8 @@ GET /api/v2/groups?cursor=120&size=20
 
 ### **GET /api/v2/groups/me**
 
-로그인한 사용자가 **내 모임 목록**을 조회하는 API입니다. <br />
- `type` 파라미터를 통해 “현재 참여 / 지난 모임 / 내가 만든 모임” 탭을 구분합니다.
+로그인한 사용자가 **내 모임 목록**을 조회하는 API입니다.
+ `type` 파라미터로 “현재 참여 / 지난 모임 / 내가 만든 모임” 탭을 구분합니다.
 
 - `current` : 현재 참여 중인 모임(기본)
 - `past` : 종료/취소된 모임
@@ -796,19 +796,19 @@ GET /api/v2/groups?cursor=120&size=20
 
 **📥 Query Parameters**
 
-| 이름            | 타입                | 필수 | 기본값      | 설명                             |
-| --------------- | ------------------- | ---- | ----------- | -------------------------------- |
-| type            | String              | X    | current     | 탭 구분(current / past / myPost) |
-| cursor          | Long                | X    | -           | 커서 기준 ID (`id < cursor`)     |
-| size            | int                 | X    | 20          | 페이지 크기(최대 50)             |
-| filter          | GroupListFilter     | X    | type별 자동 | 상태 필터 프리셋                 |
-| includeStatuses | GroupV2Status[]     | X    | -           | 포함할 모임 상태                 |
-| excludeStatuses | GroupV2Status[]     | X    | -           | 제외할 모임 상태                 |
-| myStatuses      | GroupUserV2Status[] | X    | ATTEND      | 내 멤버십 상태 필터              |
+| 이름            | 타입                | 필수 | 기본값      | 설명                                      |
+| --------------- | ------------------- | ---- | ----------- | ----------------------------------------- |
+| type            | String              | X    | current     | 탭 구분(current / past / myPost)          |
+| cursor          | Long                | X    | -           | 커서 기준 ID (`id < cursor`)              |
+| size            | int                 | X    | 20          | 페이지 크기(최대 50)                      |
+| filter          | GroupListFilter     | X    | type별 자동 | 상태 필터 프리셋(ACTIVE / ARCHIVED / ALL) |
+| includeStatuses | GroupV2Status[]     | X    | -           | 포함할 모임 상태                          |
+| excludeStatuses | GroupV2Status[]     | X    | -           | 제외할 모임 상태                          |
+| myStatuses      | GroupUserV2Status[] | X    | type별 상이 | 내 멤버십 상태 필터                       |
 
 ------
 
-**🧾 type(탭) 정책**
+### 🧾 type(탭) 정책
 
 **1) 기본값**
 
@@ -824,7 +824,7 @@ GET /api/v2/groups?cursor=120&size=20
 
 ------
 
-**🧾 filter 기본값(type 연동)**
+### 🧾 filter 기본값(type 연동)
 
 요청에 `filter`가 없으면 서버가 `type`에 따라 자동 설정합니다.
 
@@ -834,67 +834,194 @@ GET /api/v2/groups?cursor=120&size=20
 | myPost  | ACTIVE      |
 | past    | ARCHIVED    |
 
+**filter 의미**
+
+- `ACTIVE` → `RECRUITING`, `FULL`, `CLOSED`
+- `ARCHIVED` → `CANCELLED`, `FINISHED`
+- `ALL` → 전체(= include 조건 미적용)
+
 ------
 
-**🧾 myStatuses 정책**
+### 🧾 myStatuses 정책 (코드 기준)
 
-- `myStatuses`는 **내 멤버십 상태 기준 필터**입니다.
-- `current`, `past`에서만 의미가 있습니다.
-- `myPost`에서는 요청되어도 무시됩니다.
+- `current`, `past`에서는 **내 멤버십 상태(`myGu.status`) 기준으로 필터링**합니다.
+- `myPost`에서는 “내가 만든 모임”을 조회하지만, 코드상 **myStatuses 파라미터는 쿼리에서 사용되지 않습니다**. (즉, 전달해도 결과에 영향 없음)
 
 **기본 동작**
 
-- `myStatuses`가 없으면 기본값은 `ATTEND`
+- `type=current` 또는 `type=past`에서 `myStatuses`가 없으면 기본값은 `ATTEND`
+- `type=myPost`에서는 `myStatuses`를 사용하지 않음
 
-**권장 동작(중요)**
-
-- `type=current`에서는 기본적으로 `myStatuses=ATTEND`만 의미가 자연스럽습니다.
-- `type=past`에서 `myStatuses=LEFT,KICKED,BANNED,REJECTED` 등으로 확장 조회가 가능합니다(프로젝트 정책에 맞게 허용 범위를 통일).
+> 참고: `type=past`에서 `myStatuses`를 `LEFT`, `KICKED` 등으로 확장할지 여부는 프로젝트 정책에 따라 허용 범위를 결정하면 됩니다.
 
 ------
 
-**🧾 상태 필터 동작 규칙**
+### 🧾 상태 필터 동작 규칙 (서비스 로직 기준)
 
-`GET /api/v2/groups`와 동일한 규칙을 따릅니다.
+- `filter`는 기본 include 세트를 제공합니다.
+- `includeStatuses`가 오면 **include가 우선** 적용되며, 이때 기본 include는 사용하지 않습니다.
+- `excludeStatuses`는 최종적으로 제외 조건으로 적용됩니다.
+- include/exclude 충돌 시 **exclude가 우선**됩니다. (include에서 충돌 항목 제거)
 
-- filter 기본 include 세트 존재
-- includeStatuses가 오면 include 우선
-- excludeStatuses는 최종 제외
-- include/exclude 충돌 시 exclude 우선
+> 참고: `filter=ACTIVE`인데 include/exclude도 없고 include가 비어있으면, 서버는 안전장치로 `RECRUITING`, `FULL`을 include로 설정합니다.
+>  (현재 enum 기본 include가 이미 ACTIVE에 포함을 주므로 일반적으로는 이 케이스가 잘 발생하지 않습니다.)
 
 ------
 
-**📌 페이징 방식 (cursor)** 
+### 📌 페이징 방식 (cursor)
 
 - 기본 정렬: `id desc`
 - cursor가 있으면: `id < cursor`
-- 응답의 `nextCursor`는 다음 요청에 사용
+- 응답의 `nextCursor`는 다음 요청의 `cursor`로 그대로 사용
 - 더 이상 데이터가 없으면 `null`
 
 ------
 
-### **📥 Example Request**
+### 📥 Example Request (내 모임 조회 시나리오별)
+
+**1. 내 모임 조회 (기본: CURRENT + ACTIVE + myStatuses=ATTEND)**
 
 ```json
 GET /api/v2/groups/me
 Authorization: Bearer {JWT}
-
-GET /api/v2/groups/me?type=past
-Authorization: Bearer {JWT}
-
-GET /api/v2/groups/me?type=myPost
-Authorization: Bearer {JWT}
-
-GET /api/v2/groups/me?type=current&myStatuses=ATTEND,LEFT
-Authorization: Bearer {JWT}
 ```
+
+- 포함 상태: `RECRUITING`, `FULL`, `CLOSED`
 
 ------
 
-### **📤 Response (200 OK)**
+**2. 내 모임 조회 (CURRENT 명시)**
+
+```json
+GET /api/v2/groups/me?type=current
+Authorization: Bearer {JWT}
+```
+
+- 포함 상태: `RECRUITING`, `FULL`, `CLOSED`
+
+------
+
+### **3. 내 모임 조회 (PAST: 지난 모임 탭, filter=ARCHIVED 자동 적용)**
+
+```json
+GET /api/v2/groups/me?type=past
+Authorization: Bearer {JWT}
+```
+
+- 포함 상태: `CANCELLED`, `FINISHED`
+
+------
+
+**4. 내 모임 조회 (ALL: 상태 제한 없이 전부)**
+
+```json
+GET /api/v2/groups/me?filter=ALL
+Authorization: Bearer {JWT}
+```
+
+- 포함 상태: 전체
+   (`RECRUITING`, `FULL`, `CLOSED`, `CANCELLED`, `FINISHED`)
+
+------
+
+**5. 내 모임 조회 (PAST + ALL: past 탭이지만 상태 제한 해제)**
+
+```json
+GET /api/v2/groups/me?type=past&filter=ALL
+Authorization: Bearer {JWT}
+```
+
+- 포함 상태: 전체
+
+------
+
+**6. 내 모임 조회 (내가 만든 모임: MY_POST, 기본 filter=ACTIVE)**
+
+```json
+GET /api/v2/groups/me?type=myPost
+Authorization: Bearer {JWT}
+```
+
+- 포함 상태: `RECRUITING`, `FULL`, `CLOSED`
+
+------
+
+**7. 내가 만든 모임 조회 (MY_POST + 지난 모임)**
+
+```json
+GET /api/v2/groups/me?type=myPost&filter=ARCHIVED
+Authorization: Bearer {JWT}
+```
+
+- 포함 상태: `CANCELLED`, `FINISHED`
+
+------
+
+**8. 내가 만든 모임 조회 (MY_POST + ALL: 내가 만든 모임 전부)**
+
+```json
+GET /api/v2/groups/me?type=myPost&filter=ALL
+Authorization: Bearer {JWT}
+```
+
+- 포함 상태: 전체
+
+------
+
+**9. 내 모임 조회 (참여 상태 필터: myStatuses 지정)**
+
+```json
+GET /api/v2/groups/me?myStatuses=ATTEND
+Authorization: Bearer {JWT}
+
+GET /api/v2/groups/me?myStatuses=PENDING
+Authorization: Bearer {JWT}
+
+GET /api/v2/groups/me?myStatuses=ATTEND&myStatuses=PENDING
+Authorization: Bearer {JWT}
+```
+
+- 의미: **내 membership 상태(`GroupUserV2Status`) 기준으로 필터링**
+
+------
+
+**10. 내 모임 조회 (페이징: cursor 기반 다음 페이지)**
+
+```json
+GET /api/v2/groups/me?cursor={nextCursor}
+Authorization: Bearer {JWT}
+
+GET /api/v2/groups/me?type=past&cursor={nextCursor}
+Authorization: Bearer {JWT}
+
+GET /api/v2/groups/me?type=myPost&filter=ARCHIVED&cursor={nextCursor}
+Authorization: Bearer {JWT}
+```
+
+- `nextCursor`는 이전 응답의 `data.nextCursor` 값 사용
+
+### 📤 Response (200 OK)
 
 > ⚠️ 목록 응답의 `images`는 **CARD_440_240 URL만** 내려가며, 이미지가 없으면 `[]` 입니다.
-> ⚠️ `nextCursor`는 다음 요청의 `cursor`로 그대로 사용합니다.
+>  ⚠️ `nextCursor`는 다음 요청의 `cursor`로 그대로 사용합니다.
+
+```json
+GET http://localhost:8080/api/v2/groups/me?type=past&filter=ALL
+
+HTTP/1.1 200 
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: 0
+X-Frame-Options: SAMEORIGIN
+Content-Type: application/json
+Transfer-Encoding: chunked
+Date: Mon, 29 Dec 2025 22:37:19 GMT
+```
 
 ```json
 {
@@ -904,35 +1031,39 @@ Authorization: Bearer {JWT}
     "items": [
       {
         "id": 1,
-        "title": "참여 취소 테스트용 자바 스터디",
-        "status": "RECRUITING",
+        "title": "내 모임(current) 테스트용 - ACTIVE",
         "joinPolicy": "FREE",
+        "status": "FINISHED",
         "location": "서울 서초구",
         "locationDetail": "교대역 1번 출구 근처 카페",
-        "startTime": "2026-12-20T19:00:00",
-        "endTime": "2026-12-20T21:00:00",
+        "startTime": "2025-12-29T22:18:00",
+        "endTime": "2026-12-29T22:20:00",
         "images": [
-          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/sample_440x240.webp"
+          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251229221640_0_075c8d34-e857-4588-a58e-7364c464be15_440x240.webp",
+          "https://we-go-bucket.s3.ap-northeast-2.amazonaws.com/20251229221641_1_54ea517a-b2ae-4145-a770-f6b65c14a2f3_440x240.webp"
         ],
-        "tags": ["자바", "스터디"],
-        "description": "참여 취소 테스트용 모임입니다.",
+        "tags": [
+          "ME_HTTP",
+          "ACTIVE"
+        ],
+        "description": "me.http current/active 테스트용 모임입니다.",
         "participantCount": 2,
         "maxParticipants": 5,
         "remainingSeats": 3,
-        "joinable": true,
+        "joinable": false,
         "createdBy": {
           "userId": 102,
           "nickName": "HostTwo",
           "profileImage": null,
           "profileMessage": null
         },
-        "createdAt": "2025-12-22T14:26:07.391",
-        "updatedAt": "2025-12-22T14:26:07.391",
+        "createdAt": "2025-12-29T22:17:06.12904",
+        "updatedAt": "2025-12-29T22:17:06.12904",
         "myMembership": {
-          "groupUserId": 3,
+          "groupUserId": 2,
           "role": "MEMBER",
           "status": "ATTEND",
-          "joinedAt": "2025-12-22T14:26:18.020136",
+          "joinedAt": "2025-12-29T22:17:12.74574",
           "leftAt": null
         }
       }
@@ -944,18 +1075,7 @@ Authorization: Bearer {JWT}
 
 ------
 
-**🧩 Item 필드 설명**
-
-| 필드           | 설명                            |
-| -------------- | ------------------------------- |
-| images         | CARD_440_240 URL 목록(최대 3개) |
-| myMembership   | 내가 이 모임에서 가진 역할/상태 |
-| remainingSeats | 서버 계산 값                    |
-| joinable       | 서버 계산 값                    |
-
-------
-
-**❗ 오류 케이스**
+### ❗ 오류 케이스
 
 | HTTP | ErrorCode               | 조건                    |
 | ---- | ----------------------- | ----------------------- |
